@@ -39,6 +39,9 @@ def build_filters() -> dict:
         #"naive_bayes_cleaned": naive_bayes_cleaned
     }
 
+def avg_tokens(emails: list, preprocessor) -> float:
+    return sum(len(preprocessor.tokenize(e)) for e in emails) / len(emails) if emails else 0.0
+
 def run_experiments(filters: dict, train_emails: list, test_sets: dict) -> dict:
     """Fit every detector on train_emails and return {name: metrics dict} on test_emails."""
     evaluators = {name: Evaluator(test_emails) for name, test_emails in test_sets.items()}
@@ -47,7 +50,17 @@ def run_experiments(filters: dict, train_emails: list, test_sets: dict) -> dict:
     for name, filter in progress:
         progress.set_postfix_str(name)
         filter.fit(train_emails)
-        results[name] = {test_name: evaluator.evaluate(filter) for test_name, evaluator in evaluators.items()}
+        vocab = filter.get_vocabulary() if isinstance(filter, WordScoreFilter) else {}
+        for test_name, evaluator in evaluators.items():
+            metrics = evaluator.evaluate(filter)
+            if name not in results:
+                results[name] = {}
+            results[name][test_name] = metrics
+            results[name][test_name].update({
+                "vocabulary_size": len(vocab),
+                "top_spam_words": list(vocab.items())[:10],
+                "avg_tokens": avg_tokens(test_sets[test_name], filter.preprocessor) if hasattr(filter, 'preprocessor') else 0.0
+            })
     return results
 
 

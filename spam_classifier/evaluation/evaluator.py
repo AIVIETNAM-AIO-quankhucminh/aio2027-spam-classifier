@@ -16,10 +16,21 @@ class Evaluator:
         if not hasattr(spam_filter, 'predict') or not callable(getattr(spam_filter, 'predict')):
             raise ValueError("spam_filter must have a callable 'predict' method")
 
-        # Get predictions from the spam filter
-        predicted = [spam_filter.predict(email) for email in tqdm(self.test_emails, desc="Predicting", unit="email", leave=False)]
+        # Get predictions and scores from the spam filter
+        labels, scores = [], []
+        for email in tqdm(self.test_emails, desc="Predicting", unit="email", leave=False):
+            result = spam_filter.predict(email)
+            if isinstance(result, tuple):
+                label, score = result
+            else:  # filters like AlwaysNotSpamFilter return only a bool
+                label, score = result, None
+            labels.append(label)
+            scores.append(score)
+
         # Compute and return the evaluation metrics
-        return self.compute_metrics(self.actual, predicted)
+        metrics = self.compute_metrics(self.actual, labels)
+        metrics["mean_margin"] = self.mean_margin(self.actual, scores)
+        return metrics
 
     def compute_metrics(self, actual: list, predicted: list) -> dict:
         """Return a dict with accuracy, precision, recall, f1, tp, fp, fn and tn.
@@ -56,3 +67,9 @@ class Evaluator:
             "fn": int(fn),
             "fnr": float(fnr)
         }
+
+    def mean_margin(self, actual, scores: list) -> float | None:
+        if not scores or any(s is None for s in scores):
+            return None
+        scores = np.array(scores, dtype=float)
+        return float(np.where(actual, scores, -scores).mean())
