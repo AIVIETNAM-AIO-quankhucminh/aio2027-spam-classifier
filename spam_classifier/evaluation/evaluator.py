@@ -1,5 +1,6 @@
 from spam_classifier.dataset.email_message import Email
 import numpy as np
+from tqdm import tqdm
 
 class Evaluator:
     """Scores every detector on the same labelled test emails."""
@@ -15,10 +16,21 @@ class Evaluator:
         if not hasattr(spam_filter, 'predict') or not callable(getattr(spam_filter, 'predict')):
             raise ValueError("spam_filter must have a callable 'predict' method")
 
-        # Get predictions from the spam filter
-        predicted = [spam_filter.predict(email) for email in self.test_emails]
+        # Get predictions and scores from the spam filter
+        labels, scores = [], []
+        for email in tqdm(self.test_emails, desc="Predicting", unit="email", leave=False):
+            result = spam_filter.predict(email)
+            if isinstance(result, tuple):
+                label, score = result
+            else:  # filters like AlwaysNotSpamFilter return only a bool
+                label, score = result, None
+            labels.append(label)
+            scores.append(score)
+
         # Compute and return the evaluation metrics
-        return self.compute_metrics(self.actual, predicted)
+        metrics = self.compute_metrics(self.actual, labels)
+        metrics["mean_margin"] = self.mean_margin(self.actual, scores)
+        return metrics
 
     def compute_metrics(self, actual: list, predicted: list) -> dict:
         """Return a dict with accuracy, precision, recall, f1, tp, fp, fn and tn.
@@ -40,6 +52,8 @@ class Evaluator:
         recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
         accuracy = (tp + tn) / (tp + tn + fp + fn) if (tp + tn + fp + fn) > 0 else 0.0
         f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
+        fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
+        fnr = fn / (fn + tp) if (fn + tp) > 0 else 0.0
 
         return {
             "accuracy": float(accuracy),
@@ -47,7 +61,15 @@ class Evaluator:
             "recall": float(recall),
             "f1": float(f1),
             "tp": int(tp),
+            "tn": int(tn),
             "fp": int(fp),
+            "fpr": float(fpr),
             "fn": int(fn),
-            "tn": int(tn)
+            "fnr": float(fnr)
         }
+
+    def mean_margin(self, actual, scores: list) -> float | None:
+        if not scores or any(s is None for s in scores):
+            return None
+        scores = np.array(scores, dtype=float)
+        return float(np.where(actual, scores, -scores).mean())

@@ -62,7 +62,7 @@ class PreprocessorTest(unittest.TestCase):
         self.assertEqual(len(STOPWORDS), len(set(STOPWORDS)))
 
         for word in STOPWORDS:
-            self.assertTrue(word.isalpha())
+            self.assertTrue(word.replace("'", "").isalpha())
             self.assertEqual(word, word.lower())
 
         self.assertTrue({"the", "and", "of"}.issubset(set(STOPWORDS)))

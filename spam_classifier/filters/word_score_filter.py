@@ -3,10 +3,11 @@ class WordScoreFilter:
     The preprocessor and min_count decide which detector this is.
     """
 
-    def __init__(self, preprocessor, min_count: int = 1):
+    def __init__(self, preprocessor, min_count: int = 1, threshold: float = 0.5):
         """Words seen fewer than min_count times in training are ignored."""
         self.preprocessor = preprocessor
         self.min_count = min_count
+        self.threshold = threshold
 
     def fit(self, emails: list):
         
@@ -53,14 +54,10 @@ class WordScoreFilter:
             return 0.0
         return sum([score[1] for score in score_list])/len(score_list)
 
-    def predict(self,email,threshold=0.5) -> bool:
+    def predict(self,email) -> tuple:
         """Return True (spam) when score(email) > threshold."""
         average_score = self.score(email)
-        if average_score > threshold:
-            return True
-        else:
-            return False
-
+        return average_score > self.threshold, average_score - self.threshold
 
     def top_spam_words(self, email, k: int = 5) -> list:
         """Return the email's k known words with the highest scores, as (word, score) pairs."""
@@ -71,3 +68,15 @@ class WordScoreFilter:
         if k > len(word_and_score_list): 
             return desc_sorted_word_list
         return desc_sorted_word_list[:k]
+
+    def get_vocabulary(self) -> dict:
+        """Return 1 set of distinct words in training set with their word scores. Ignore words seen fewer than min_count times."""
+        filtered_vocab = {}
+        for word in set(list(self.spam_counts.keys()) + list(self.normal_counts.keys())):
+            s = self.spam_counts.get(word,0)
+            h = self.normal_counts.get(word,0)
+            if s+h < self.min_count or (s+h)==0:
+                continue
+            word_score = s/(s+h)
+            filtered_vocab[word] = word_score
+        return dict(sorted(filtered_vocab.items(), key=lambda x: x[1], reverse=True))

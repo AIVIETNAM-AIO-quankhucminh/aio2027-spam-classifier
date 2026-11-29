@@ -1,44 +1,16 @@
-# TODO: fill these lists by hand.
-STOPWORDS = [
-    "a",
-    "an",
-    "and",
-    "are",
-    "as",
-    "at",
-    "be",
-    "been",
-    "but",
-    "by",
-    "for",
-    "from",
-    "has",
-    "have",
-    "he",
-    "her",
-    "his",
-    "i",
-    "in",
-    "is",
-    "it",
-    "its",
-    "of",
-    "on",
-    "or",
-    "our",
-    "she",
-    "that",
-    "the",
-    "their",
-    "them",
-    "they",
-    "this",
-    "to",
-    "was",
-    "we",
-    "were",
-    "with",
-    "you",
-    "your",
-]
+import nltk
+from nltk.corpus import stopwords
+
+
+def _load_english_stopwords() -> list[str]:
+    """Return NLTK's English stopwords, downloading the corpus on first use."""
+    try:
+        words = stopwords.words("english")
+    except LookupError:
+        nltk.download("stopwords", quiet=True)
+        words = stopwords.words("english")
+    return list(dict.fromkeys(words))
+
+
+STOPWORDS = _load_english_stopwords()
 FILLER_WORDS = []  # Found by looking at the most common words in the training emails.

@@ -1,7 +1,9 @@
+import json
 import pandas as pd
+from datasets import load_dataset
 from .email_message import Email
 
-def load_emails(path: str) -> list[Email]:
+def load_emails_from_csv(path: str) -> list[Email]:
     # Load emails from a CSV file and return a list of Email objects.
     df = pd.read_csv(path)
     # Convert NaN values to None for consistency
@@ -12,7 +14,23 @@ def load_emails(path: str) -> list[Email]:
         for row in df.to_dict("records")
     ]
 
-    # deduplicate emails based on subject and message, keeping the first occurrence
+    return deduplicate_emails(emails)
+
+def load_emails_from_spamassasin_dataset(dataset_name: str) -> list[Email]:
+
+    dataset = load_dataset(dataset_name, revision="refs/convert/parquet", data_dir="text")["train"]
+    # label is a ClassLabel with names ["spam", "ham"], so 0 means spam; resolve by name, not number
+    spam_label = dataset.features["label"].str2int("spam")
+    # Each "text" is a JSON-encoded string holding only the email body (no subject or date)
+    emails = [
+        Email(message=json.loads(row["text"]), is_spam=row["label"] == spam_label, id=i)
+        for i, row in enumerate(dataset)
+    ]
+
+    return deduplicate_emails(emails)
+
+def deduplicate_emails(emails: list[Email]) -> list[Email]:
+    """Deduplicate emails based on subject and message, keeping the first occurrence."""
     seen = set()
     unique_emails = []
     for email in emails:
@@ -21,12 +39,6 @@ def load_emails(path: str) -> list[Email]:
             seen.add(identifier)
             unique_emails.append(email)
     return unique_emails
-
-
-def save_emails(emails: list[Email], path: str):
-    """Write emails to a CSV file that load_emails can read."""
-    raise NotImplementedError
-
 
 def split_emails(emails: list[Email], test_ratio: float = 0.2, seed: int = 42) -> tuple[list[Email], list[Email]]:
     """Shuffle with the seed, then return (train_emails, test_emails).
