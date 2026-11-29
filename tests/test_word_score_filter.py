@@ -12,13 +12,13 @@ class WordScoreFilterTest(unittest.TestCase):
         spam_filter.fit(make_train_emails())
 
         self.assertAlmostEqual(spam_filter.score(make_new_email()), 0.625)
-        self.assertTrue(spam_filter.predict(make_new_email()))
+        self.assertTrue(spam_filter.predict(make_new_email())[0])
 
     def test_email_with_only_unknown_words_is_not_spam(self):
         spam_filter = WordScoreFilter(Preprocessor([]))
         spam_filter.fit(make_train_emails())
 
-        self.assertFalse(spam_filter.predict(Email("", "zebra")))
+        self.assertFalse(spam_filter.predict(Email("", "zebra"))[0])
 
     def test_top_spam_words(self):
         spam_filter = WordScoreFilter(Preprocessor([]))
