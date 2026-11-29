@@ -1,2 +1,2 @@
 from .email_message import Email
-from .loading import load_emails, save_emails, split_emails
+from .loading import load_emails_from_csv, split_emails, load_emails_from_spamassasin_dataset

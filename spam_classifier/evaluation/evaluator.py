@@ -1,5 +1,6 @@
 from spam_classifier.dataset.email_message import Email
 import numpy as np
+from tqdm import tqdm
 
 class Evaluator:
     """Scores every detector on the same labelled test emails."""
@@ -16,7 +17,7 @@ class Evaluator:
             raise ValueError("spam_filter must have a callable 'predict' method")
 
         # Get predictions from the spam filter
-        predicted = [spam_filter.predict(email) for email in self.test_emails]
+        predicted = [spam_filter.predict(email) for email in tqdm(self.test_emails, desc="Predicting", unit="email", leave=False)]
         # Compute and return the evaluation metrics
         return self.compute_metrics(self.actual, predicted)
 
@@ -40,6 +41,8 @@ class Evaluator:
         recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
         accuracy = (tp + tn) / (tp + tn + fp + fn) if (tp + tn + fp + fn) > 0 else 0.0
         f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
+        fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
+        fnr = fn / (fn + tp) if (fn + tp) > 0 else 0.0
 
         return {
             "accuracy": float(accuracy),
@@ -47,7 +50,9 @@ class Evaluator:
             "recall": float(recall),
             "f1": float(f1),
             "tp": int(tp),
+            "tn": int(tn),
             "fp": int(fp),
+            "fpr": float(fpr),
             "fn": int(fn),
-            "tn": int(tn)
+            "fnr": float(fnr)
         }

@@ -8,8 +8,8 @@ class Email:
     For an email pasted into the demo the label is unknown, so leave is_spam as False.
     """
 
-    subject: str
-    message: str
+    subject: str = ""
+    message: str = ""
     is_spam: bool = False
     date: str = ""
     id: int = 0  # optional, for debugging only
