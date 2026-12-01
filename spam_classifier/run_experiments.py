@@ -4,6 +4,7 @@ from .dataset import Email,load_emails_from_csv, split_emails, load_emails_from_
 from .evaluation import Evaluator
 from pathlib import Path
 from tqdm import tqdm
+import pandas as pd
 
 """Run with: uv run python -m spam_classifier.run_experiments"""
 
@@ -51,6 +52,11 @@ def run_experiments(filters: dict, train_emails: list, test_sets: dict) -> dict:
         progress.set_postfix_str(name)
         filter.fit(train_emails)
         vocab = filter.get_vocabulary() if isinstance(filter, WordScoreFilter) else {}
+        # save vocab to CSV for analysis
+        df = pd.DataFrame.from_dict(vocab,orient="index")
+        df.index.name = "word"
+        df.to_csv(f"docs/{name}_vocab.csv", index=True)
+        
         for test_name, evaluator in evaluators.items():
             metrics = evaluator.evaluate(filter)
             if name not in results:
@@ -58,7 +64,7 @@ def run_experiments(filters: dict, train_emails: list, test_sets: dict) -> dict:
             results[name][test_name] = metrics
             results[name][test_name].update({
                 "vocabulary_size": len(vocab),
-                "top_spam_words": list(vocab.items())[:10],
+                "top_spam_words": [entry[0] for entry in list(vocab.items())[:10]],
                 "avg_tokens": avg_tokens(test_sets[test_name], filter.preprocessor) if hasattr(filter, 'preprocessor') else 0.0
             })
     return results
@@ -80,7 +86,6 @@ def main():
 
     results = run_experiments(filters, train_emails, {"enron_test": test_emails_enron, "spamassassin_test": load_emails_from_spamassasin_dataset(SPAMASSASSIN_DATASET_NAME)})
     for name, metrics in results.items():
-
         print(f"{name}: {metrics}")
 
 if __name__ == "__main__": 

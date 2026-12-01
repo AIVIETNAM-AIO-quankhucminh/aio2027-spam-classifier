@@ -48,7 +48,7 @@ class PreprocessorTest(unittest.TestCase):
 
         self.assertEqual(
             words,
-            ["don't", "pay", "100", "email", "alice", "example", "com"],
+            ["don't", "pay", "<num>", "email", "alice", "example", "com"],
         )
 
     def test_removed_words_are_stored_as_set(self):
