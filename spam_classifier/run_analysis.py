@@ -7,7 +7,7 @@ FILLER_FILE_PATH = "docs/filler_list.csv"
 def anaylze_filler_words(vocab_csv: str, count_threshold: int = 2000, score_bandwidth: float = 0.05):
     vocab = pd.read_csv(vocab_csv)
     avg_score = np.sum(vocab["score"] * vocab["count"])/np.sum(vocab["count"])
-    fillers = vocab[(vocab["count"] >= 2000) & (np.abs(vocab["score"]-avg_score) <= score_bandwidth)]
+    fillers = vocab[(vocab["count"] >= count_threshold) & (np.abs(vocab["score"]-avg_score) <= score_bandwidth)]
     fillers.to_csv(FILLER_FILE_PATH, index=False)
     pass
 

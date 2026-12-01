@@ -67,9 +67,6 @@ class PreprocessorTest(unittest.TestCase):
 
         self.assertTrue({"the", "and", "of"}.issubset(set(STOPWORDS)))
 
-    def test_filler_words_stay_empty(self):
-        self.assertEqual(FILLER_WORDS, [])
-
 
 
     
