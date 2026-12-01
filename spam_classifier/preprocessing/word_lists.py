@@ -3,7 +3,9 @@ from nltk.corpus import stopwords
 import pandas as pd
 from pathlib import Path
 
-FILLER_LIST_PATH = Path("docs/filler_list.csv")
+ENRON_FILLER = Path("docs/filler_list_enron_train.csv")
+SPAMASSASSIN_FILLER = Path("docs/filler_list_spamassasin_train.csv")
+COMBINED_FILLER = Path("docs/filler_list_combined_train.csv")
 
 def _load_english_stopwords() -> list[str]:
     """Return NLTK's English stopwords, downloading the corpus on first use."""
@@ -14,10 +16,10 @@ def _load_english_stopwords() -> list[str]:
         words = stopwords.words("english")
     return list(dict.fromkeys(words))
 
-def _load_filler_list() -> list[str]:
+def _load_filler_list(filler_path: Path) -> list[str]:
     filler = []
-    if FILLER_LIST_PATH.exists():
-        df = pd.read_csv(FILLER_LIST_PATH)
+    if filler_path.exists():
+        df = pd.read_csv(filler_path)
         filler = df["word"].to_list()
     return filler
         
@@ -25,4 +27,6 @@ def _load_filler_list() -> list[str]:
 
 
 STOPWORDS = _load_english_stopwords()
-FILLER_WORDS = _load_filler_list()  # Found by looking at the most common words in the training emails.
+FILLER_WORDS_ENRON = _load_filler_list(ENRON_FILLER)  # Found by looking at the most common words in the training emails.
+FILLER_WORDS_SPAMASSASSIN = _load_filler_list(SPAMASSASSIN_FILLER)  # Found by looking at the most common words in the training emails.
+FILLER_WORDS_COMBINED = _load_filler_list(COMBINED_FILLER)  # Found by looking at the most common words in the training emails.

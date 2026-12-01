@@ -231,3 +231,6 @@ __marimo__/
 
 # Archify
 .archify/
+
+# Generated vocabulary dumps from run_experiments
+docs/*_vocab.csv

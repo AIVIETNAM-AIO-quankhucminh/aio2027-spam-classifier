@@ -2,6 +2,10 @@ import json
 import pandas as pd
 from datasets import load_dataset
 from .email_message import Email
+from pathlib import Path
+
+ENRON_DATA_PATH = "data/raw/enron_spam_data.csv"
+SPAMASSASSIN_DATASET_NAME = "talby/spamassassin"
 
 def load_emails_from_csv(path: str) -> list[Email]:
     # Load emails from a CSV file and return a list of Email objects.
@@ -16,9 +20,12 @@ def load_emails_from_csv(path: str) -> list[Email]:
 
     return deduplicate_emails(emails)
 
-def load_emails_from_spamassasin_dataset(dataset_name: str) -> list[Email]:
+def load_emails_from_enron() -> list[Email]:
+    return load_emails_from_csv(ENRON_DATA_PATH)
 
-    dataset = load_dataset(dataset_name, revision="refs/convert/parquet", data_dir="text")["train"]
+def load_emails_from_spamassasin_dataset() -> list[Email]:
+
+    dataset = load_dataset(SPAMASSASSIN_DATASET_NAME, revision="refs/convert/parquet", data_dir="text")["train"]
     # label is a ClassLabel with names ["spam", "ham"], so 0 means spam; resolve by name, not number
     spam_label = dataset.features["label"].str2int("spam")
     # Each "text" is a JSON-encoded string holding only the email body (no subject or date)
