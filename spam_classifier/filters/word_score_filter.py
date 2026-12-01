@@ -78,5 +78,5 @@ class WordScoreFilter:
             if s+h < self.min_count or (s+h)==0:
                 continue
             word_score = s/(s+h)
-            filtered_vocab[word] = word_score
-        return dict(sorted(filtered_vocab.items(), key=lambda x: x[1], reverse=True))
+            filtered_vocab[word] = {"score":word_score,"count":int(s+h)}
+        return dict(sorted(filtered_vocab.items(), key=lambda item: (item[1]["score"],item[1]["count"]), reverse=True))
