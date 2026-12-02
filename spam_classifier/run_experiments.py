@@ -82,6 +82,8 @@ def main():
     for name, metrics in results.items():
 
         print(f"{name}: {metrics}")
+        print()
+        print()
 
 if __name__ == "__main__": 
     main()
