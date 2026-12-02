@@ -1,4 +1,4 @@
-import matplotlib.pylot as plt
+import matplotlib.pyplot as plt
 import numpy as np
 
 def dataset_stats(emails: list) -> dict:
@@ -31,17 +31,20 @@ def top_words(counts: dict, k: int = 20) -> list:
 
 def results_table(results: dict) -> list:
     """Turn {detector name: metrics dict} into a list of rows, one row per detector per testset."""
-    results_table = []
+    rows = []
     for detector_name, test_sets_results in results.items():
         for test_set, metrics in test_sets_results.items():
-            compare_metrics = ["accuracy", "precision","recall","f1", "tp", "tn","fp","fpr", "fn", "fnr"]
+            #remove top_spam_words due to its non-comparability
+            compare_metrics = ["accuracy", "precision","recall","f1", "tp", "tn","fp","fpr", "fn", "fnr","vocabulary_size","avg_tokens"]
             metrics_dict = {metric:metrics[metric] for metric in compare_metrics}
-            results_table.append({'detector_name':detector_name,'test_set':test_set}.update(metrics_dict))
-    return results_table
+            row_dict={'detector_name':detector_name,'test_set':test_set}
+            row_dict.update(metrics_dict)
+            rows.append(row_dict)
+    return rows
 
 
 def plot_confusion_matrix(metrics:dict):
-    "Draw confusion matrix with number of tp,tn,fp,fn using matplotlib"
+    "Draw confusion matrix with numbers of tp,tn,fp,fn using matplotlib"
     fig, ax = plt.subplots(figsize=(8,8))
 
     cm = np.array([[metrics['tn'],metrics['fp']],
