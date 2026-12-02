@@ -12,4 +12,5 @@ dependencies = [
     "datasets>=5.2.0",
     "tqdm>=4.70.1",
     "nltk>=3.10.4",
+    "matplotlib>=3.11.2",
 ]
