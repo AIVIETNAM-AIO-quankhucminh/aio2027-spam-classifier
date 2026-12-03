@@ -27,7 +27,7 @@ def build_filters() -> dict:
     word_scores_no_filler_words = WordScoreFilter(preprocessor_no_filler_words,0)
     word_scores_no_rare_words = WordScoreFilter(preprocessor_keep_all, 2)
     word_scores_cleaned = WordScoreFilter(preprocessor_cleaned, 2)
-    #naive_bayes_cleaned = NaiveBayesFilter(preprocessor_cleaned, 5)
+    naive_bayes_cleaned = NaiveBayesFilter(preprocessor_cleaned, 5)
 
     return {
         "always_not_spam": always_not_spam,
@@ -36,7 +36,7 @@ def build_filters() -> dict:
         "no_filler_words": word_scores_no_filler_words,
         "no_rare_words": word_scores_no_rare_words,
         "word_scores_cleaned": word_scores_cleaned,
-        #"naive_bayes_cleaned": naive_bayes_cleaned
+        "naive_bayes_cleaned": naive_bayes_cleaned
     }
 
 def avg_tokens(emails: list, preprocessor) -> float:

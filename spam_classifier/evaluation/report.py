@@ -13,7 +13,7 @@ def dataset_stats(emails: list) -> dict:
             num_spam+=1
         else:
             num_not_spam+=1
-        if email.message.strip() == '':
+        if (email.message or '').strip() == '':
             num_empty_messages+=1
     return {
         'num_emails':num_emails,

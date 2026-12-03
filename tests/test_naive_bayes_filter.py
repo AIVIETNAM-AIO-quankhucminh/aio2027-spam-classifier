@@ -3,7 +3,7 @@ import unittest
 
 from spam_classifier.filters.naive_bayes_filter import NaiveBayesFilter
 from spam_classifier.preprocessing.preprocessor import Preprocessor
-from worked_example import make_new_email, make_train_emails
+from tests.worked_example import make_new_email, make_train_emails
 
 
 class NaiveBayesFilterTest(unittest.TestCase):
