@@ -4,24 +4,24 @@ from spam_classifier.dataset.email_message import Email
 class Preprocessor:
     """Turns an email into the list of words a filter sees."""
 
-    def __init__(self, removed_words: list[str]):
+    TOKEN_RE = re.compile(r"[a-z0-9]+(?:'[a-z]+)*")
+
+    def __init__(self, removed_words: list[str], min_length: int = 2):
         """removed_words: words to drop, such as STOPWORDS. Pass [] to keep every word."""
         self.removed_words = set(removed_words)
+        self.min_length = min_length
 
 
     def tokenize(self, email: Email) -> list[str]:
-        """Return lowercase tokens, excluding removed words.
-
-        A token is a maximal run of ASCII letters a-z, digits 0-9,
-        or straight apostrophes. Numbers are kept. Email addresses
-        split at punctuation such as @ and dots. Order and repeated
-        tokens are preserved.
+        """Return lowercase tokens, excluding removed words & single character. Numbers are replaced by <num> token
         """
         text = email.get_text().lower()
-        words = re.findall(r"[a-z0-9']+", text)
+        words = re.findall(self.TOKEN_RE, text)
         result = []
         for word in words:
-            if word not in self.removed_words:
+            if word.isdigit():
+                result.append("<num>")
+            elif word not in self.removed_words and len(word) >= self.min_length:
                 result.append(word)
         return result
 
