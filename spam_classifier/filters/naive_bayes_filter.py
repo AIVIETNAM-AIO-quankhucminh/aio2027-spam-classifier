@@ -33,7 +33,7 @@ class NaiveBayesFilter:
                         self.normal_counts[word]+=1
         self.total_spam_words=sum([x[1] for x in self.spam_counts.items()])
         self.total_normal_words=sum([x[1] for x in self.normal_counts.items()])
-        self.prob_spam, self.prob_normal,self.vocab_size = self.calculate_prior_prob(emails)
+        self.prob_spam, self.prob_normal, self.vocab_size = self.calculate_prior_prob(emails)
         return self.spam_counts, self.normal_counts 
 
     def calculate_prior_prob(self,emails):

@@ -1,6 +1,6 @@
 from .filters import WordScoreFilter, AlwaysNotSpamFilter, NaiveBayesFilter
 from .preprocessing import Preprocessor, STOPWORDS, FILLER_WORDS_ENRON, FILLER_WORDS_SPAMASSASSIN, FILLER_WORDS_COMBINED
-from .dataset import Email,load_emails_from_enron, split_emails, load_emails_from_spamassasin_dataset
+from .dataset import Email,load_emails_from_enron, split_emails, load_emails_from_spamassasin_dataset, load_emails_from_ling_spam
 from .evaluation import Evaluator
 from pathlib import Path
 from tqdm import tqdm
@@ -33,7 +33,10 @@ def build_filters() -> dict:
     word_scores_cleaned_enron = WordScoreFilter(preprocessor_cleaned_enron, 2)
     word_scores_cleaned_spamassassin = WordScoreFilter(preprocessor_cleaned_spamassassin, 2)
     word_scores_cleaned_combined = WordScoreFilter(preprocessor_cleaned_combined, 2)
-    #naive_bayes_cleaned = NaiveBayesFilter(preprocessor_cleaned, 5)
+    naive_bayes__keep_all = NaiveBayesFilter(preprocessor_keep_all, 0)
+    naive_bayes_cleaned_enron = NaiveBayesFilter(preprocessor_cleaned_enron, 2)
+    naive_bayes_cleaned_spamassassin = NaiveBayesFilter(preprocessor_cleaned_spamassassin, 2)
+    naive_bayes_cleaned_combined = NaiveBayesFilter(preprocessor_cleaned_combined, 2)
 
     filters_enron = {
         "always_not_spam": always_not_spam,
@@ -42,7 +45,8 @@ def build_filters() -> dict:
         "no_filler_words": word_scores_no_filler_words_enron,
         "no_rare_words": word_scores_no_rare_words,
         "word_scores_cleaned": word_scores_cleaned_enron,
-        #"naive_bayes_cleaned": naive_bayes_cleaned
+        "naive_bayes_keep_all": naive_bayes__keep_all,
+        "naive_bayes_cleaned": naive_bayes_cleaned_enron
     }
 
     filters_spamassassin = {
@@ -52,7 +56,8 @@ def build_filters() -> dict:
         "no_filler_words": word_scores_no_filler_words_spamassassin,
         "no_rare_words": word_scores_no_rare_words,
         "word_scores_cleaned": word_scores_cleaned_spamassassin,
-        #"naive_bayes_cleaned": naive_bayes_cleaned
+        "naive_bayes_keep_all": naive_bayes__keep_all,
+        "naive_bayes_cleaned": naive_bayes_cleaned_spamassassin
     }
 
     filters_combined = {
@@ -62,7 +67,8 @@ def build_filters() -> dict:
         "no_filler_words": word_scores_no_filler_words_combined,
         "no_rare_words": word_scores_no_rare_words,
         "word_scores_cleaned": word_scores_cleaned_combined,
-        #"naive_bayes_cleaned": naive_bayes_cleaned
+        "naive_bayes__keep_all": naive_bayes__keep_all,
+        "naive_bayes_cleaned": naive_bayes_cleaned_combined
     }
 
     return filters_enron, filters_spamassassin, filters_combined
@@ -104,6 +110,7 @@ def main():
     spamassassin_ds = load_emails_from_spamassasin_dataset()
     train_emails_enron, test_emails_enron = split_emails(enron_ds)
     train_emails_spamassassin, test_emails_spamassassin = split_emails(spamassassin_ds)
+    ling_spam_ds = load_emails_from_ling_spam()
 
     filters_enron, filters_spamassassin, filters_combined = build_filters()
 
@@ -117,17 +124,10 @@ def main():
     for name, metrics in results_2.items():
         print(f"{name}: {metrics}")
 
-    print(f"---Training on {len(train_emails_spamassassin + train_emails_enron)} from both datasets, testing on {len(test_emails_spamassassin)} SpamAssassin emails and {len(test_emails_enron)} Enron emails.---")
-    results_3 = run_experiments(filters_combined, train_emails_spamassassin + train_emails_enron, {"enron_test": test_emails_enron, "spamassassin_test": test_emails_spamassassin})
+    print(f"---Training on {len(train_emails_spamassassin + train_emails_enron)} from both datasets, testing on {len(test_emails_spamassassin)} SpamAssassin emails, {len(test_emails_enron)} Enron emails and {len(ling_spam_ds)} Ling Spam emails.---")
+    results_3 = run_experiments(filters_combined, train_emails_spamassassin + train_emails_enron, {"enron_test": test_emails_enron, "spamassassin_test": test_emails_spamassassin, "ling_spam_test": ling_spam_ds})
     for name, metrics in results_3.items():
         print(f"{name}: {metrics}")
-
-    print(f"---Training on {len(train_emails_spamassassin + train_emails_enron)} from both datasets, testing on {len(test_emails_spamassassin)} SpamAssassin emails and {len(test_emails_enron)} Enron emails.---")
-    results_3 = run_experiments(filters_combined, train_emails_spamassassin + train_emails_enron, {"enron_test": test_emails_enron, "spamassassin_test": test_emails_spamassassin})
-    for name, metrics in results_3.items():
-        print(f"{name}: {metrics}")
-        print()
-        print()
 
 if __name__ == "__main__": 
     main()

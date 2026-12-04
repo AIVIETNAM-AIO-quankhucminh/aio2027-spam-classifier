@@ -2,7 +2,7 @@ import unittest
 
 from spam_classifier.dataset.email_message import Email
 from spam_classifier.preprocessing.preprocessor import Preprocessor
-from spam_classifier.preprocessing.word_lists import FILLER_WORDS, STOPWORDS
+from spam_classifier.preprocessing.word_lists import STOPWORDS
 
 class PreprocessorTest(unittest.TestCase):
     def test_lowercase_and_split_separators(self):
