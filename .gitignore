@@ -234,3 +234,5 @@ __marimo__/
 
 # Generated vocabulary dumps from run_experiments
 docs/*_vocab.csv
+
+docs/temp
