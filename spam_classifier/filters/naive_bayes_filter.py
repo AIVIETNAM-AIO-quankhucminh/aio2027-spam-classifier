@@ -96,7 +96,7 @@ class NaiveBayesFilter:
     def spam_probability(self, email) -> float:
         """Return how likely the email is spam, from 0.0 to 1.0: 1 / (1 + e^(-log_odds))."""
         log_odds_score = self.log_odds(email)
-        if log_odds_score > 709:
+        if log_odds_score < -709: 
             return 1/(1+0)
         return 1 / (1 + math.exp(-log_odds_score))
     
