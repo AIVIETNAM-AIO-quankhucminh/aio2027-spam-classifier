@@ -59,10 +59,10 @@ class NaiveBayesFilter:
             else:
                 email_dict[word]+=1
         
-        #calculate P(word|class) then return a dictionary with the prob of each word
-        word_prob_spam = {}
-        word_prob_normal = {}
-        for word in email_dict:
+        #calculate P(word|class) then return a list of pairs of word,prob
+        word_prob_spam = []
+        word_prob_normal = []
+        for word in words_list:
             # skip words seen in neither class (e.g. "for")
             if word not in self.spam_counts and word not in self.normal_counts:
                 continue
@@ -70,12 +70,12 @@ class NaiveBayesFilter:
             prob_word_given_spam = (self.spam_counts.get(word,0) + 1) / (self.total_spam_words + self.vocab_size)
             prob_word_given_normal = (self.normal_counts.get(word,0) + 1) / (self.total_normal_words + self.vocab_size)
             
-            word_prob_spam[word]=prob_word_given_spam
-            word_prob_normal[word]=prob_word_given_normal
+            word_prob_spam.append((word,prob_word_given_spam))
+            word_prob_normal.append((word,prob_word_given_normal))
 
         #calculate log_odd_score to prevent underflow
-        log_spam_score = math.log(self.prob_spam) + sum([math.log(word_prob_spam[word]) for word in word_prob_spam])
-        log_normal_score = math.log(self.prob_normal) + sum([math.log(word_prob_normal[word]) for word in word_prob_normal])
+        log_spam_score = math.log(self.prob_spam) + sum([math.log(pair[1]) for pair in word_prob_spam])
+        log_normal_score = math.log(self.prob_normal) + sum([math.log(pair[1]) for pair in word_prob_normal])
         log_odds_score = log_spam_score-log_normal_score
         return log_odds_score
     
@@ -89,5 +89,5 @@ class NaiveBayesFilter:
     def spam_probability(self, email) -> float:
         """Return how likely the email is spam, from 0.0 to 1.0: 1 / (1 + e^(-log_odds))."""
         log_odds_score = self.log_odds(email)
-        return 1 / (1 + math.e**(-log_odds_score))
+        return 1 / (1 + math.exp(-log_odds_score))
     
