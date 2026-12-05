@@ -17,8 +17,10 @@ class NaiveBayesFilter:
         """
         self.spam_counts = {}
         self.normal_counts = {}
+        training_vocab = []
         for email in emails:
             words_list = self.preprocessor.tokenize(email)
+            training_vocab+words_list
             if email.is_spam:
                 for word in words_list:
                     if word not in self.spam_counts:
@@ -31,6 +33,11 @@ class NaiveBayesFilter:
                         self.normal_counts[word]=1
                     else:
                         self.normal_counts[word]+=1
+            for word in set(training_vocab):
+                if self.spam_counts.get(word,0) < self.min_count:
+                    self.spam_counts.pop(word)
+                if self.normal_counts.get(word,0) < self.min_count:
+                    self.normal_counts.pop(word)
         self.total_spam_words=sum([x[1] for x in self.spam_counts.items()])
         self.total_normal_words=sum([x[1] for x in self.normal_counts.items()])
         self.prob_spam, self.prob_normal, self.vocab_size = self.calculate_prior_prob(emails)
