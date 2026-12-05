@@ -32,7 +32,7 @@ class NaiveBayesFilter:
                     else:
                         self.normal_counts[word]+=1
         # Drop words seen fewer than min_count times in total (spam + normal), once all emails are counted.
-        for word in set([word in self.spam_counts]+ [word in self.normal_counts])
+        for word in set(self.spam_counts) | set(self.normal_counts):
             if self.spam_counts.get(word, 0) + self.normal_counts.get(word, 0) < self.min_count:
                 self.spam_counts.pop(word, None)
                 self.normal_counts.pop(word, None)
@@ -42,9 +42,10 @@ class NaiveBayesFilter:
         return self.spam_counts, self.normal_counts 
 
     def calculate_prior_prob(self,emails):
-        num_spam = rp.dataset_stats(emails)['num_spam']
-        num_normal = rp.dataset_stats(emails)[ 'num_not_spam']
-        total_emails = rp.dataset_stats(emails)['num_emails'] 
+        stats = rp.dataset_stats(emails)
+        num_spam = stats['num_spam']
+        num_normal = stats['num_not_spam']
+        total_emails = stats['num_emails']
         prob_spam = num_spam/total_emails
         prob_normal = num_normal/total_emails
         vocab_size= len(set([x for x in self.spam_counts ]+[y for y in self.normal_counts]))

@@ -1,5 +1,5 @@
 import unittest
-from spam_classifier.evaluation.report import top_words,dataset_stats,results_table,plot_confusion_matrix
+from spam_classifier.evaluation.report import top_words,dataset_stats,results_table,plot_confusion_matrix, summarize_seeds, plot_cross_corpus_heatmap, plot_pooled_vs_single, COMPARE_METRICS
 from spam_classifier.dataset.email_message import Email
 import matplotlib
 class ReportTest(unittest.TestCase):
@@ -63,6 +63,46 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(rows[0]['vocabulary_size'],0)
         self.assertEqual(rows[0]['avg_tokens'],0.0)
         self.assertNotIn('top_spam_words',rows[0])
+
+    def test_summarize_seeds(self):
+        def row(seed, fpr):
+            return {"seed": seed, "detector_name": "d", "test_set": "enron_test", **{m: 0.0 for m in COMPARE_METRICS}, "fpr": fpr}
+        rows = [row(1, 0.1), row(2, 0.2), row(3, 0.3), row(1, 0.5) | {"test_set": "ling_spam_test"}]
+        summary = summarize_seeds(rows)
+        self.assertEqual(len(summary), 2)
+        self.assertEqual(summary[0]["test_set"], "enron_test")
+        self.assertAlmostEqual(summary[0]["fpr_mean"], 0.2)
+        self.assertAlmostEqual(summary[0]["fpr_std"], 0.1)  # sample std, ddof=1
+        self.assertEqual(summary[0]["f1_mean"], 0.0)
+        self.assertAlmostEqual(summary[1]["fpr_mean"], 0.5)
+
+    def test_plot_cross_corpus_heatmap(self):
+        tests = ["enron_test", "spamassassin_test", "ling_spam_test"]
+        rows = [{"scenario": s, "detector_name": "d", "test_set": t, "fpr_mean": 0.1 * i, "fpr_std": 0.01}
+                for i, s in enumerate(["enron", "spamassassin", "ling"]) for t in tests]
+        fig = plot_cross_corpus_heatmap(rows, "d", "fpr")
+        self.assertIsInstance(fig, matplotlib.figure.Figure)
+        ax = fig.axes[0]
+        self.assertEqual(ax.images[0].get_array().shape, (3, 3))
+        self.assertIn("0.100 ± 0.010", [t.get_text() for t in ax.texts])
+        self.assertEqual(ax.get_xlabel(), "Tested on")
+        self.assertEqual(ax.get_ylabel(), "Trained on")
+
+    def test_plot_pooled_vs_single(self):
+        scenarios = {"enron": 0.1, "spamassassin": 0.2, "ling": 0.3,
+                     "enron_spamassassin": 0.4, "enron_ling": 0.5, "spamassassin_ling": 0.6}
+        tests = ["enron_test", "spamassassin_test", "ling_spam_test"]
+        rows = [{"scenario": s, "detector_name": "d", "test_set": t, "fpr_mean": v, "fpr_std": 0.01}
+                for s, v in scenarios.items() for t in tests]
+        fig = plot_pooled_vs_single(rows, "d", "fpr")
+        self.assertIsInstance(fig, matplotlib.figure.Figure)
+        ax = fig.axes[0]
+        # 3 held-out corpora x (2 single + 1 combined) bars
+        self.assertEqual(len(ax.patches), 9)
+        heights = sorted(round(p.get_height(), 2) for p in ax.patches)
+        self.assertEqual(heights, [0.1, 0.1, 0.2, 0.2, 0.3, 0.3, 0.4, 0.5, 0.6])
+        # only the combined bars carry a value label
+        self.assertEqual({"0.400", "0.500", "0.600"} & {t.get_text() for t in ax.texts}, {"0.400", "0.500", "0.600"})
 
     def test_plot_confusion_matrix(self):
         fig = plot_confusion_matrix(metrics={"tp": 0, "tn": 815, "fp": 0, "fn": 150})

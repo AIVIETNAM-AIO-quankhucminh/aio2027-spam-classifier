@@ -1,5 +1,15 @@
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
+
+# Numeric metrics that results_table reports (top_spam_words is left out, it is not comparable).
+COMPARE_METRICS = ["accuracy", "precision","recall","f1", "tp", "tn","fp","fpr", "fn", "fnr","vocabulary_size","avg_tokens"]
+CORPORA = [("enron", "Enron", "enron_test"),
+           ("spamassassin", "SpamAssassin", "spamassassin_test"),
+           ("ling", "Ling-Spam", "ling_spam_test")]
+# Readable names for figure titles and axes; unknown keys fall back to the raw name.
+DETECTOR_LABELS = {"naive_bayes_keep_all": "Naive Bayes", "word_scores": "Word-score filter"}
+METRIC_LABELS = {"fpr": "False-alarm rate (FPR)", "f1": "F1", "recall": "Recall"}
 
 def dataset_stats(emails: list) -> dict:
     """Return a dict with num_emails, num_spam, num_not_spam and num_empty_messages."""
@@ -35,12 +45,111 @@ def results_table(results: dict) -> list:
     for detector_name, test_sets_results in results.items():
         for test_set, metrics in test_sets_results.items():
             #remove top_spam_words due to its non-comparability
-            compare_metrics = ["accuracy", "precision","recall","f1", "tp", "tn","fp","fpr", "fn", "fnr","vocabulary_size","avg_tokens"]
-            metrics_dict = {metric:metrics[metric] for metric in compare_metrics}
+            metrics_dict = {metric:metrics[metric] for metric in COMPARE_METRICS}
             row_dict={'detector_name':detector_name,'test_set':test_set}
             row_dict.update(metrics_dict)
             rows.append(row_dict)
     return rows
+
+
+def summarize_seeds(rows: list) -> list:
+    """Collapse per-seed rows (results_table rows plus a "seed" key) into one row per
+    (detector_name, test_set) with <metric>_mean and <metric>_std for every metric.
+
+    std is the sample standard deviation (ddof=1), so it is NaN when there is a single seed.
+    """
+    df = pd.DataFrame(rows)
+    grouped = df.groupby(["detector_name", "test_set"], sort=False)[COMPARE_METRICS]
+    mean = grouped.mean().add_suffix("_mean")
+    std = grouped.std(ddof=1).add_suffix("_std")
+    summary = pd.concat([mean, std], axis=1)[[f"{m}_{stat}" for m in COMPARE_METRICS for stat in ("mean", "std")]]
+    return summary.reset_index().to_dict("records")
+
+
+def plot_cross_corpus_heatmap(summary, detector_name: str, metric: str = "fpr"):
+    """Draw a 3x3 heatmap of metric (mean +/- std) for one detector: rows are the training
+    corpus, columns the test corpus (Enron, SpamAssassin, Ling-Spam).
+
+    summary is a DataFrame or list of dict rows from the single-corpus summary CSVs, with an
+    extra "scenario" column (enron, spamassassin or ling) naming the training corpus.
+    """
+    df = pd.DataFrame(summary)
+    df = df[df["detector_name"] == detector_name].set_index(["scenario", "test_set"])
+    mean = np.array([[df.loc[(train, test), f"{metric}_mean"] for _, _, test in CORPORA] for train, _, _ in CORPORA])
+    std = np.array([[df.loc[(train, test), f"{metric}_std"] for _, _, test in CORPORA] for train, _, _ in CORPORA])
+
+    fig, ax = plt.subplots(figsize=(7,6))
+    image = ax.imshow(mean, cmap="Blues", vmin=0, vmax=1)  # higher value, darker
+    fig.colorbar(image, ax=ax, label=METRIC_LABELS.get(metric, metric))
+    labels = [label for _, label, _ in CORPORA]
+    ax.set_xticks(range(3), labels=labels)
+    ax.set_yticks(range(3), labels=labels)
+    ax.set_xlabel("Tested on")
+    ax.set_ylabel("Trained on")
+    ax.set_title(f"{DETECTOR_LABELS.get(detector_name, detector_name)}: {METRIC_LABELS.get(metric, metric)}")
+    for i in range(3):
+        for j in range(3):
+            ax.text(j, i, f"{mean[i,j]:.3f} ± {std[i,j]:.3f}", ha="center", va="center",
+                    color="white" if mean[i,j] > 0.5 else "black")
+    fig.tight_layout()
+    return fig
+
+
+# Held-out corpus -> (single-corpus scenarios, pooled scenario) trained without it.
+POOLED_GROUPS = [
+    ("ling", ["enron", "spamassassin"], "enron_spamassassin"),
+    ("spamassassin", ["enron", "ling"], "enron_ling"),
+    ("enron", ["spamassassin", "ling"], "spamassassin_ling"),
+]
+SINGLE_COLOR = "#257de0"  # categorical slot 1
+POOLED_COLOR = "#f47230"  # categorical slot 2
+
+
+def plot_pooled_vs_single(summary, detector_name: str, metric: str = "fpr"):
+    """Grouped bars for research question 2: for each held-out corpus, the metric (mean, with
+    std error bars) when training on each other corpus alone vs on both combined.
+
+    summary is a DataFrame or list of dict rows from the summary CSVs of all six scenarios,
+    with an extra "scenario" column naming the training scenario.
+    """
+    df = pd.DataFrame(summary)
+    df = df[df["detector_name"] == detector_name].set_index(["scenario", "test_set"])
+    label = {key: name for key, name, _ in CORPORA}
+    test_set = {key: test for key, _, test in CORPORA}
+
+    fig, ax = plt.subplots(figsize=(11, 5.5))
+    width, gap = 0.26, 0.02
+    for g, (held_out, singles, pooled) in enumerate(POOLED_GROUPS):
+        bars = [(label[s], s, SINGLE_COLOR) for s in singles]
+        bars.append((" + ".join(label[s] for s in singles), pooled, POOLED_COLOR))
+        for b, (bar_label, scenario, color) in enumerate(bars):
+            x = g + (b - 1) * (width + gap)
+            mean = df.loc[(scenario, test_set[held_out]), f"{metric}_mean"]
+            std = df.loc[(scenario, test_set[held_out]), f"{metric}_std"]
+            ax.bar(x, mean, width, color=color, yerr=std, capsize=3,
+                   error_kw={"elinewidth": 1, "ecolor": "#555555"})
+            ax.text(x, -0.03, bar_label.replace(" + ", "\n+ "), ha="center", va="top", fontsize=8,
+                    color="#555555", transform=ax.get_xaxis_transform())
+            if color == POOLED_COLOR:
+                ax.text(x, mean + (0 if np.isnan(std) else std) + 0.02, f"{mean:.3f}", ha="center",
+                        va="bottom", fontsize=9, color="#222222")
+    ax.set_xticks(range(len(POOLED_GROUPS)))
+    ax.set_xticklabels([f"Tested on {label[h]} (unseen)" for h, _, _ in POOLED_GROUPS], fontweight="bold")
+    ax.tick_params(axis="x", length=0, pad=34)
+    ax.set_ylim(0, 1.05)
+    ax.set_ylabel(f"{METRIC_LABELS.get(metric, metric)}\n(mean ± std over seeds)")
+    ax.set_title(f"{DETECTOR_LABELS.get(detector_name, detector_name)}: "
+                 f"{METRIC_LABELS.get(metric, metric)} on the corpus left out of training")
+    ax.yaxis.grid(True, color="#e5e5e5", linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=SINGLE_COLOR),
+                       plt.Rectangle((0, 0), 1, 1, color=POOLED_COLOR)],
+              labels=["Trained on one corpus", "Trained on both combined"],
+              loc="upper left", frameon=False)
+    fig.tight_layout()
+    return fig
 
 
 def plot_confusion_matrix(metrics:dict):
