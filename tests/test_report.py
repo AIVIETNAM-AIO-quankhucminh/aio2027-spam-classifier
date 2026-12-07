@@ -1,5 +1,6 @@
 import unittest
-from spam_classifier.evaluation.report import top_words,dataset_stats,results_table,plot_confusion_matrix, summarize_seeds, plot_cross_corpus_heatmap, plot_pooled_vs_single, plot_seen_corpus_dots, TRAINING_CORPORA, COMPARE_METRICS
+from spam_classifier.evaluation.report import (top_words,dataset_stats,results_table,plot_confusion_matrix, summarize_seeds, plot_cross_corpus_heatmap, plot_pooled_vs_single, plot_seen_corpus_dots, TRAINING_CORPORA, paired_model_advantage,
+    plot_model_difference_heatmap, plot_model_scatter, COMPARE_METRICS)
 from spam_classifier.dataset.email_message import Email
 import matplotlib
 class ReportTest(unittest.TestCase):
@@ -121,6 +122,57 @@ class ReportTest(unittest.TestCase):
         self.assertEqual([t.get_text() for t in ax.texts if t.get_text()[0].isdigit()], ["0.930"] * 3)
         # zoomed to the data, not from 0
         self.assertGreater(ax.get_xlim()[0], 0.8)
+
+    @staticmethod
+    def paired_raw_rows():
+        """Per-seed rows for both models on every (scenario, test set): Naive Bayes F1 is 0.01 * seed
+        higher and its FPR 0.02 lower, except in seed 3, where the word-score filter wins both."""
+        tests = ["enron_test", "spamassassin_test", "ling_spam_test"]
+        rows = []
+        for scenario in TRAINING_CORPORA:
+            for test_set in tests:
+                for seed in range(1, 6):
+                    sign = -1 if seed == 3 else 1
+                    rows.append({"scenario": scenario, "test_set": test_set, "seed": seed,
+                                 "detector_name": "word_scores", "f1": 0.8, "fpr": 0.1})
+                    rows.append({"scenario": scenario, "test_set": test_set, "seed": seed,
+                                 "detector_name": "naive_bayes_keep_all",
+                                 "f1": 0.8 + sign * 0.01 * seed, "fpr": 0.1 - sign * 0.02})
+        return rows
+
+    def test_paired_model_advantage(self):
+        rows = self.paired_raw_rows()
+        f1 = paired_model_advantage(rows, "f1").set_index(["scenario", "test_set"]).loc[("enron", "enron_test")]
+        self.assertAlmostEqual(f1["advantage_mean"], (0.01 + 0.02 - 0.03 + 0.04 + 0.05) / 5)
+        self.assertEqual((f1["a_wins"], f1["seeds"]), (4, 5))
+        # lower FPR is better, so Naive Bayes' 0.02 lower FPR counts as a positive advantage
+        fpr = paired_model_advantage(rows, "fpr").set_index(["scenario", "test_set"]).loc[("ling", "enron_test")]
+        self.assertAlmostEqual(fpr["advantage_mean"], (4 * 0.02 - 0.02) / 5)
+        self.assertEqual(fpr["a_wins"], 4)
+
+    def test_plot_model_difference_heatmap(self):
+        fig = plot_model_difference_heatmap(self.paired_raw_rows(), "f1")
+        ax = fig.axes[0]
+        self.assertEqual(ax.images[0].get_array().shape, (len(TRAINING_CORPORA), 3))
+        self.assertEqual([t.get_text() for t in ax.get_yticklabels()][-1], "Enron + SpamAssassin + Ling-Spam")
+        self.assertIn("4/5", [t.get_text() for t in ax.texts])
+        # one outline per seen (scenario, test corpus) pair
+        self.assertEqual(len(ax.patches), sum(len(c) for c in TRAINING_CORPORA.values()))
+
+    def test_plot_model_scatter(self):
+        tests = {"enron": "enron_test", "spamassassin": "spamassassin_test", "ling": "ling_spam_test"}
+        rows = []
+        for scenario in TRAINING_CORPORA:
+            for test_set in tests.values():
+                for detector, f1 in [("naive_bayes_keep_all", 0.9), ("word_scores", 0.7)]:
+                    rows.append({"scenario": scenario, "test_set": test_set, "detector_name": detector,
+                                 "f1_mean": f1, "fpr_mean": 0.05})
+        fig = plot_model_scatter(rows)
+        f1_ax, fpr_ax = fig.axes
+        self.assertEqual(sum(len(c.get_offsets()) for c in f1_ax.collections), 21)
+        # F1 gap 0.2 >= min_gap: points share one position, so only one is named; FPR has no gap
+        self.assertEqual(len([t for t in f1_ax.texts if "→" in t.get_text()]), 1)
+        self.assertEqual(len([t for t in fpr_ax.texts if "→" in t.get_text()]), 0)
 
     def test_plot_confusion_matrix(self):
         fig = plot_confusion_matrix(metrics={"tp": 0, "tn": 815, "fp": 0, "fn": 150})

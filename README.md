@@ -59,6 +59,10 @@ words.
 - Pooled-vs-single bar charts (`pooled_*.png`) to the same folder
 - F1 and FPR dot plots (`seen_*.png`): each corpus's 20% test split for every scenario
   that trained on it, from that corpus alone to all three pooled
+- Naive Bayes vs word-score comparisons, read from the raw per-seed CSVs:
+  `model_diff_{f1,fpr}_heatmap.png` (Naive Bayes' advantage per training scenario and test
+  corpus, paired by seed, with how many seeds it won) and `model_scatter.png` (one point per
+  scenario and test corpus, Naive Bayes against word-score)
 - `docs/experiment_results/summary/pooled_unseen.csv`: results on the corpus each
   pooled scenario left out of training
 
