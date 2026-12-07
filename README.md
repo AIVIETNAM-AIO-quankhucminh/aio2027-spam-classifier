@@ -54,8 +54,9 @@ words.
 
 **`run_plots`** reads the summaries and writes:
 
-- FPR and F1 heatmaps (`*_heatmap_*.png`) and pooled-vs-single bar charts
-  (`pooled_*.png`) to `docs/experiment_results/figures/`
+- FPR and F1 heatmaps (`*_heatmap_*.png`) to `docs/experiment_results/figures/`: rows
+  are the training corpus (each alone, then all three pooled), columns the test corpus
+- Pooled-vs-single bar charts (`pooled_*.png`) to the same folder
 - F1 and FPR dot plots (`seen_*.png`): each corpus's 20% test split for every scenario
   that trained on it, from that corpus alone to all three pooled
 - `docs/experiment_results/summary/pooled_unseen.csv`: results on the corpus each

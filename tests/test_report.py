@@ -79,11 +79,13 @@ class ReportTest(unittest.TestCase):
     def test_plot_cross_corpus_heatmap(self):
         tests = ["enron_test", "spamassassin_test", "ling_spam_test"]
         rows = [{"scenario": s, "detector_name": "d", "test_set": t, "fpr_mean": 0.1 * i, "fpr_std": 0.01}
-                for i, s in enumerate(["enron", "spamassassin", "ling"]) for t in tests]
+                for i, s in enumerate(["enron", "spamassassin", "ling", "enron_spamassassin_ling"]) for t in tests]
         fig = plot_cross_corpus_heatmap(rows, "d", "fpr")
         self.assertIsInstance(fig, matplotlib.figure.Figure)
         ax = fig.axes[0]
-        self.assertEqual(ax.images[0].get_array().shape, (3, 3))
+        self.assertEqual(ax.images[0].get_array().shape, (4, 3))
+        self.assertEqual([t.get_text() for t in ax.get_yticklabels()][-1], "All three")
+        self.assertIn("0.300 ± 0.010", [t.get_text() for t in ax.texts])
         self.assertIn("0.100 ± 0.010", [t.get_text() for t in ax.texts])
         self.assertEqual(ax.get_xlabel(), "Tested on")
         self.assertEqual(ax.get_ylabel(), "Trained on")

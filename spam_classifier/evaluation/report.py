@@ -68,29 +68,36 @@ def summarize_seeds(rows: list) -> list:
     return summary.reset_index().to_dict("records")
 
 
-def plot_cross_corpus_heatmap(summary, detector_name: str, metric: str = "fpr"):
-    """Draw a 3x3 heatmap of metric (mean +/- std) for one detector: rows are the training
-    corpus, columns the test corpus (Enron, SpamAssassin, Ling-Spam).
+ALL_CORPORA_SCENARIO = "enron_spamassassin_ling"
 
-    summary is a DataFrame or list of dict rows from the single-corpus summary CSVs, with an
-    extra "scenario" column (enron, spamassassin or ling) naming the training corpus.
+
+def plot_cross_corpus_heatmap(summary, detector_name: str, metric: str = "fpr"):
+    """Draw a 4x3 heatmap of metric (mean +/- std) for one detector: rows are the training
+    scenario (Enron, SpamAssassin, Ling-Spam, all three pooled), columns the test corpus
+    (Enron, SpamAssassin, Ling-Spam). A line separates the all-three row: every one of its
+    cells is a corpus seen in training (its 20% split).
+
+    summary is a DataFrame or list of dict rows from the summary CSVs of the three
+    single-corpus scenarios and enron_spamassassin_ling, with an extra "scenario" column
+    naming the training scenario.
     """
     df = pd.DataFrame(summary)
     df = df[df["detector_name"] == detector_name].set_index(["scenario", "test_set"])
-    mean = np.array([[df.loc[(train, test), f"{metric}_mean"] for _, _, test in CORPORA] for train, _, _ in CORPORA])
-    std = np.array([[df.loc[(train, test), f"{metric}_std"] for _, _, test in CORPORA] for train, _, _ in CORPORA])
+    train_rows = [(key, label) for key, label, _ in CORPORA] + [(ALL_CORPORA_SCENARIO, "All three")]
+    mean = np.array([[df.loc[(train, test), f"{metric}_mean"] for _, _, test in CORPORA] for train, _ in train_rows])
+    std = np.array([[df.loc[(train, test), f"{metric}_std"] for _, _, test in CORPORA] for train, _ in train_rows])
 
-    fig, ax = plt.subplots(figsize=(7,6))
+    fig, ax = plt.subplots(figsize=(7, 7.5))
     image = ax.imshow(mean, cmap="Blues", vmin=0, vmax=1)  # higher value, darker
     fig.colorbar(image, ax=ax, label=METRIC_LABELS.get(metric, metric))
-    labels = [label for _, label, _ in CORPORA]
-    ax.set_xticks(range(3), labels=labels)
-    ax.set_yticks(range(3), labels=labels)
+    ax.set_xticks(range(len(CORPORA)), labels=[label for _, label, _ in CORPORA])
+    ax.set_yticks(range(len(train_rows)), labels=[label for _, label in train_rows])
+    ax.axhline(len(CORPORA) - 0.5, color="white", linewidth=4)
     ax.set_xlabel("Tested on")
     ax.set_ylabel("Trained on")
     ax.set_title(f"{DETECTOR_LABELS.get(detector_name, detector_name)}: {METRIC_LABELS.get(metric, metric)}")
-    for i in range(3):
-        for j in range(3):
+    for i in range(len(train_rows)):
+        for j in range(len(CORPORA)):
             ax.text(j, i, f"{mean[i,j]:.3f} ± {std[i,j]:.3f}", ha="center", va="center",
                     color="white" if mean[i,j] > 0.5 else "black")
     fig.tight_layout()

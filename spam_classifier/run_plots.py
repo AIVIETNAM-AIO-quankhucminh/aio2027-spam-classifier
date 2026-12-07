@@ -8,6 +8,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from .evaluation.report import ALL_CORPORA_SCENARIO
 from .evaluation import plot_cross_corpus_heatmap, plot_pooled_vs_single, plot_seen_corpus_dots
 
 RESULTS_DIR = Path("docs/experiment_results")
@@ -20,7 +21,6 @@ POOLED_UNSEEN = {
     "spamassassin_ling": "enron_test",
 }
 UNSEEN_METRICS = ["fpr", "f1", "recall"]
-ALL_CORPORA_SCENARIO = "enron_spamassassin_ling"
 
 
 def load_summary(scenario: str, results_dir: Path) -> pd.DataFrame:
@@ -40,7 +40,8 @@ def pooled_unseen_table(results_dir: Path) -> pd.DataFrame:
 
 
 def main(results_dir: Path = RESULTS_DIR):
-    summary = pd.concat([load_summary(s, results_dir).assign(scenario=s) for s in SINGLE_CORPUS_SCENARIOS])
+    summary = pd.concat([load_summary(s, results_dir).assign(scenario=s)
+                         for s in SINGLE_CORPUS_SCENARIOS + [ALL_CORPORA_SCENARIO]])
     figures_dir = results_dir / "figures"
     figures_dir.mkdir(parents=True, exist_ok=True)
     for detector in DETECTORS:
