@@ -30,8 +30,9 @@ uv run python -m spam_classifier.run_analysis
 uv run python -m spam_classifier.run_plots
 ```
 
-**`run_experiments`** runs six training scenarios: `enron`, `spamassassin`, `ling`,
-`enron_spamassassin`, `enron_ling` and `spamassassin_ling`. Each runs for 5 seeds
+**`run_experiments`** runs seven training scenarios: `enron`, `spamassassin`, `ling`,
+`enron_spamassassin`, `enron_ling`, `spamassassin_ling` and `enron_spamassassin_ling`
+(all three corpora pooled, so every corpus is tested on its 20% split). Each runs for 5 seeds
 on body text only. Every corpus is split 80/20, stratified by label. A corpus used for
 training is tested on its 20% split; any other corpus is tested in full. It writes:
 
@@ -55,6 +56,8 @@ words.
 
 - FPR and F1 heatmaps (`*_heatmap_*.png`) and pooled-vs-single bar charts
   (`pooled_*.png`) to `docs/experiment_results/figures/`
+- F1 and FPR dot plots (`seen_*.png`): each corpus's 20% test split for every scenario
+  that trained on it, from that corpus alone to all three pooled
 - `docs/experiment_results/summary/pooled_unseen.csv`: results on the corpus each
   pooled scenario left out of training
 

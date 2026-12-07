@@ -1,4 +1,6 @@
 import matplotlib.pyplot as plt
+import matplotlib.transforms as transforms
+from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 
@@ -148,6 +150,82 @@ def plot_pooled_vs_single(summary, detector_name: str, metric: str = "fpr"):
                        plt.Rectangle((0, 0), 1, 1, color=POOLED_COLOR)],
               labels=["Trained on one corpus", "Trained on both combined"],
               loc="upper left", frameon=False)
+    fig.tight_layout()
+    return fig
+
+
+# Training scenario -> the corpora it trains on, in CORPORA order.
+TRAINING_CORPORA = {
+    "enron": ["enron"],
+    "spamassassin": ["spamassassin"],
+    "ling": ["ling"],
+    "enron_spamassassin": ["enron", "spamassassin"],
+    "enron_ling": ["enron", "ling"],
+    "spamassassin_ling": ["spamassassin", "ling"],
+    "enron_spamassassin_ling": ["enron", "spamassassin", "ling"],
+}
+# Number of training corpora -> (color, marker, legend label). Slots 1-3 pass the all-pairs check.
+CORPUS_COUNT_STYLE = {
+    1: (SINGLE_COLOR, "o", "That corpus alone"),
+    2: (POOLED_COLOR, "s", "It + one other corpus"),
+    3: ("#00b894", "D", "All three corpora"),  # categorical slot 3
+}
+
+
+def plot_seen_corpus_dots(summary, detector_name: str, metric: str = "f1"):
+    """Dot plot for the pooled three-corpus scenario: for each corpus, the metric (mean, with
+    std whiskers) on its 20% test split for every scenario that trained on it, from the corpus
+    alone to all three pooled. The x-axis is zoomed to the data, since these values sit close together.
+
+    summary is a DataFrame or list of dict rows from the summary CSVs of all seven scenarios,
+    with an extra "scenario" column naming the training scenario.
+    """
+    df = pd.DataFrame(summary)
+    df = df[df["detector_name"] == detector_name].set_index(["scenario", "test_set"])
+    label = {key: name for key, name, _ in CORPORA}
+
+    fig, ax = plt.subplots(figsize=(9, 7.5))
+    to_header = transforms.blended_transform_factory(ax.transAxes, ax.transData)
+    y, yticks, ylabels, lows, highs = 0, [], [], [], []
+    for key, name, test_set in CORPORA:
+        ax.text(-0.02, y, f"Tested on {name}", transform=to_header, ha="right", va="center",
+                fontweight="bold", color="#222222")
+        y += 1
+        scenarios = sorted((s for s, c in TRAINING_CORPORA.items() if key in c),
+                           key=lambda s: len(TRAINING_CORPORA[s]))
+        for scenario in scenarios:
+            color, marker, _ = CORPUS_COUNT_STYLE[len(TRAINING_CORPORA[scenario])]
+            mean = df.loc[(scenario, test_set), f"{metric}_mean"]
+            std = df.loc[(scenario, test_set), f"{metric}_std"]
+            std = 0.0 if np.isnan(std) else std
+            ax.errorbar(mean, y, xerr=std, fmt=marker, color=color, markersize=8, markeredgecolor="white",
+                        markeredgewidth=1, ecolor=color, elinewidth=2, capsize=3)
+            if len(TRAINING_CORPORA[scenario]) == 3:
+                ax.annotate(f"{mean:.3f}", (mean + std, y), xytext=(6, 0), textcoords="offset points",
+                            va="center", fontsize=9, color="#222222")
+            yticks.append(y)
+            ylabels.append(" + ".join(label[c] for c in TRAINING_CORPORA[scenario]))
+            lows.append(mean - std)
+            highs.append(mean + std)
+            y += 1
+        y += 0.5  # gap between test corpora
+
+    pad = max(0.01, 0.1 * (max(highs) - min(lows)))
+    ax.set_xlim(max(0.0, min(lows) - pad), min(1.0, max(highs) + 3 * pad))  # room for the value label
+    ax.set_ylim(y - 0.5, -0.75)  # top to bottom
+    ax.set_yticks(yticks, labels=ylabels, fontsize=9, color="#555555")
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlabel(f"{METRIC_LABELS.get(metric, metric)} on the corpus's 20% test split (mean ± std over seeds)")
+    ax.set_title(f"{DETECTOR_LABELS.get(detector_name, detector_name)}: "
+                 f"{METRIC_LABELS.get(metric, metric)} on corpora seen in training")
+    ax.xaxis.grid(True, color="#e5e5e5", linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.legend(handles=[Line2D([], [], marker=m, color=c, linestyle="none", markersize=8)
+                       for c, m, _ in CORPUS_COUNT_STYLE.values()],
+              labels=[l for _, _, l in CORPUS_COUNT_STYLE.values()], title="Trained on",
+              loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=3, frameon=False, fontsize=9, title_fontsize=9)
     fig.tight_layout()
     return fig
 

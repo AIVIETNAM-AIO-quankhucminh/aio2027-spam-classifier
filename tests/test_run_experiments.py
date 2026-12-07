@@ -1,5 +1,5 @@
 import unittest
-from spam_classifier.run_experiments import filters_with_filler_list, build_filters, CORE_FILTERS
+from spam_classifier.run_experiments import filters_with_filler_list, build_filters, CORE_FILTERS, SCENARIOS
 
 
 class FilterSelectionTest(unittest.TestCase):
@@ -15,6 +15,9 @@ class FilterSelectionTest(unittest.TestCase):
     def test_build_filters_passes_flag_to_every_scenario(self):
         self.assertTrue(all(list(f) == CORE_FILTERS for f in build_filters()))
         self.assertTrue(all(len(f) == 8 for f in build_filters(all_variants=True)))
+
+    def test_build_filters_has_one_set_per_scenario(self):
+        self.assertEqual(len(build_filters()), len(SCENARIOS))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 import unittest
-from spam_classifier.evaluation.report import top_words,dataset_stats,results_table,plot_confusion_matrix, summarize_seeds, plot_cross_corpus_heatmap, plot_pooled_vs_single, COMPARE_METRICS
+from spam_classifier.evaluation.report import top_words,dataset_stats,results_table,plot_confusion_matrix, summarize_seeds, plot_cross_corpus_heatmap, plot_pooled_vs_single, plot_seen_corpus_dots, TRAINING_CORPORA, COMPARE_METRICS
 from spam_classifier.dataset.email_message import Email
 import matplotlib
 class ReportTest(unittest.TestCase):
@@ -103,6 +103,22 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(heights, [0.1, 0.1, 0.2, 0.2, 0.3, 0.3, 0.4, 0.5, 0.6])
         # only the combined bars carry a value label
         self.assertEqual({"0.400", "0.500", "0.600"} & {t.get_text() for t in ax.texts}, {"0.400", "0.500", "0.600"})
+
+    def test_plot_seen_corpus_dots(self):
+        tests = {"enron": "enron_test", "spamassassin": "spamassassin_test", "ling": "ling_spam_test"}
+        values = {s: 0.9 + 0.01 * len(c) for s, c in TRAINING_CORPORA.items()}
+        rows = [{"scenario": s, "detector_name": "d", "test_set": tests[k], "f1_mean": values[s], "f1_std": 0.002}
+                for s, corpora in TRAINING_CORPORA.items() for k in corpora]
+        fig = plot_seen_corpus_dots(rows, "d", "f1")
+        self.assertIsInstance(fig, matplotlib.figure.Figure)
+        ax = fig.axes[0]
+        # 3 test corpora x (alone + 2 two-corpus pools + all three) dots
+        xs = sorted(round(c.lines[0].get_xdata()[0], 2) for c in ax.containers)
+        self.assertEqual(xs, [0.91] * 3 + [0.92] * 6 + [0.93] * 3)
+        # only the all-three dots carry a value label
+        self.assertEqual([t.get_text() for t in ax.texts if t.get_text()[0].isdigit()], ["0.930"] * 3)
+        # zoomed to the data, not from 0
+        self.assertGreater(ax.get_xlim()[0], 0.8)
 
     def test_plot_confusion_matrix(self):
         fig = plot_confusion_matrix(metrics={"tp": 0, "tn": 815, "fp": 0, "fn": 150})

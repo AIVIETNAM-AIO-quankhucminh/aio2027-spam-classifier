@@ -1,6 +1,7 @@
 from .filters import WordScoreFilter, AlwaysNotSpamFilter, NaiveBayesFilter
 from .preprocessing import (Preprocessor, STOPWORDS, FILLER_WORDS_ENRON, FILLER_WORDS_SPAMASSASSIN, FILLER_WORDS_ENRON_SPAMASSASSIN,
-                            FILLER_WORDS_ENRON_LING, FILLER_WORDS_LING, FILLER_WORDS_SPAMASSASSIN_LING)
+                            FILLER_WORDS_ENRON_LING, FILLER_WORDS_LING, FILLER_WORDS_SPAMASSASSIN_LING,
+                            FILLER_WORDS_ENRON_SPAMASSASSIN_LING)
 from .run_analysis import vocab_path
 from .dataset import Email,load_emails_from_enron, split_emails, load_emails_from_spamassasin_dataset, load_emails_from_ling_spam
 from .evaluation import Evaluator, results_table, summarize_seeds
@@ -21,6 +22,7 @@ SCENARIOS = [
     ("enron_ling", ["enron", "ling"]),
     ("ling", ["ling"]),
     ("spamassassin_ling", ["spamassassin", "ling"]),
+    ("enron_spamassassin_ling", ["enron", "spamassassin", "ling"]),
 ]
 TEST_SET_NAMES = {"enron": "enron_test", "spamassassin": "spamassassin_test", "ling": "ling_spam_test"}
 
@@ -59,9 +61,10 @@ def filters_with_filler_list(filler_words: list[str], all_variants: bool = False
         return filters
     return {name: filters[name] for name in CORE_FILTERS}
 
-def build_filters(all_variants: bool = False) -> tuple[dict, dict, dict, dict, dict, dict]:
+def build_filters(all_variants: bool = False) -> tuple[dict, ...]:
     """Return one filter dict per training scenario, each using that scenario's filler list:
-    Enron, SpamAssassin, Enron + SpamAssassin, Enron + Ling Spam, Ling Spam, SpamAssassin + Ling Spam.
+    Enron, SpamAssassin, Enron + SpamAssassin, Enron + Ling Spam, Ling Spam, SpamAssassin + Ling Spam,
+    Enron + SpamAssassin + Ling Spam.
     """
     return (
         filters_with_filler_list(FILLER_WORDS_ENRON, all_variants),
@@ -70,6 +73,7 @@ def build_filters(all_variants: bool = False) -> tuple[dict, dict, dict, dict, d
         filters_with_filler_list(FILLER_WORDS_ENRON_LING, all_variants),
         filters_with_filler_list(FILLER_WORDS_LING, all_variants),
         filters_with_filler_list(FILLER_WORDS_SPAMASSASSIN_LING, all_variants),
+        filters_with_filler_list(FILLER_WORDS_ENRON_SPAMASSASSIN_LING, all_variants),
     )
 
 def avg_tokens(emails: list, preprocessor) -> float:
