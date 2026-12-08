@@ -70,7 +70,10 @@ def build_filters() -> dict:
 def avg_tokens(emails: list, preprocessor) -> float:
     return sum(len(preprocessor.tokenize(e)) for e in emails) / len(emails) if emails else 0.0
 
-def run_experiments(filters: dict, train_emails: list, test_sets: dict) -> dict:
+def run_experiments(
+    filters: dict, train_emails: list, test_sets: dict,
+    export_dir: str | Path | None = "docs",
+) -> dict:
     """Fit every detector on train_emails and return {name: metrics dict} on test_emails."""
     evaluators = {name: Evaluator(test_emails) for name, test_emails in test_sets.items()}
     results = {}
@@ -79,10 +82,12 @@ def run_experiments(filters: dict, train_emails: list, test_sets: dict) -> dict:
         progress.set_postfix_str(name)
         filter.fit(train_emails)
         vocab = filter.get_vocabulary() if isinstance(filter, WordScoreFilter) else {}
-        # save vocab to CSV for analysis
-        df = pd.DataFrame.from_dict(vocab,orient="index")
-        df.index.name = "word"
-        df.to_csv(f"docs/{name}_vocab.csv", index=True)
+        # The web report is read-only; the CLI keeps its vocabulary exports.
+        if export_dir is not None:
+            output_dir = Path(export_dir)
+            df = pd.DataFrame.from_dict(vocab, orient="index")
+            df.index.name = "word"
+            df.to_csv(output_dir / f"{name}_vocab.csv", index=True)
         
         for test_name, evaluator in evaluators.items():
             metrics = evaluator.evaluate(filter)

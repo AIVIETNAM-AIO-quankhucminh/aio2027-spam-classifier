@@ -1,7 +1,7 @@
 import datetime
 from dataclasses import dataclass
 
-@dataclass(repr=True, init=True, eq=True)
+@dataclass(repr=True,init=True,eq=True)
 class Email:
     """One email: a subject, a message and a spam label.
 

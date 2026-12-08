@@ -14,13 +14,18 @@ def load_emails_from_csv(path: str) -> list[Email]:
     df = df.astype(object).where(df.notna(), None)
     # Create Email objects from the DataFrame rows
     emails = [
-        Email(subject=row["Subject"], message=row["Message"], is_spam=row["Spam/Ham"] == "spam", date=row.get("Date") or "", id=row.get("Message ID") or 0)
+        Email(subject=row["Subject"] or "", message=row["Message"] or "", is_spam=row["Spam/Ham"] == "spam", date=row.get("Date") or "", id=row.get("Message ID") or 0)
         for row in df.to_dict("records")
     ]
 
     return deduplicate_emails(emails)
 
 def load_emails_from_enron() -> list[Email]:
+    if not Path(ENRON_DATA_PATH).is_file():
+        raise FileNotFoundError(
+            "Email CSV not found. Download and extract the Enron-Spam CSV to "
+            "data/raw/enron_spam_data.csv, as described in README.md."
+        )
     return load_emails_from_csv(ENRON_DATA_PATH)
 
 def load_emails_from_spamassasin_dataset() -> list[Email]:
