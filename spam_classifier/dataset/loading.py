@@ -6,36 +6,51 @@ from pathlib import Path
 
 ENRON_DATA_PATH = "data/raw/enron_spam_data.csv"
 SPAMASSASSIN_DATASET_NAME = "talby/spamassassin"
+LING_SPAM_DATA_PATH = "data/raw/messages.csv"
 
-def load_emails_from_csv(path: str) -> list[Email]:
-    # Load emails from a CSV file and return a list of Email objects.
+def _flatten_body(body) -> str:
+    """Join a JSON email body into one string. Multipart bodies are nested lists of strings, e.g. ['Your message was not delivered…', ['', ''], [['Odhiambo Washington wrote: …']]]"""
+    if isinstance(body, str):
+        return body
+    if isinstance(body, list):
+        return "\n".join(_flatten_body(part) for part in body)
+    return ""  # None or anything unexpected
+
+def load_emails_from_enron(path: str = ENRON_DATA_PATH, *, with_subject: bool = True) -> list[Email]:
+    # Load emails from an Enron-format CSV file and return a list of Email objects.
+    # with_subject=False leaves every subject empty (body text only).
     df = pd.read_csv(path)
     # Convert NaN values to None for consistency
     df = df.astype(object).where(df.notna(), None)
     # Create Email objects from the DataFrame rows
     emails = [
-        Email(subject=row["Subject"] or "", message=row["Message"] or "", is_spam=row["Spam/Ham"] == "spam", date=row.get("Date") or "", id=row.get("Message ID") or 0)
+        Email(subject=row["Subject"] if with_subject else "", message=row["Message"], is_spam=row["Spam/Ham"] == "spam", date=row.get("Date") or "", id=row.get("Message ID") or 0)
         for row in df.to_dict("records")
     ]
 
     return deduplicate_emails(emails)
 
-def load_emails_from_enron() -> list[Email]:
-    if not Path(ENRON_DATA_PATH).is_file():
-        raise FileNotFoundError(
-            "Email CSV not found. Download and extract the Enron-Spam CSV to "
-            "data/raw/enron_spam_data.csv, as described in README.md."
-        )
-    return load_emails_from_csv(ENRON_DATA_PATH)
+def load_emails_from_ling_spam(*, with_subject: bool = True) -> list[Email]:
+    # Load emails from the Ling-Spam CSV file and return a list of Email objects.
+    # with_subject=False leaves every subject empty (body text only).
+    df = pd.read_csv(LING_SPAM_DATA_PATH)
+    # Convert NaN values to None for consistency
+    df = df.astype(object).where(df.notna(), None)
+    # Create Email objects from the DataFrame rows
+    emails = [
+        Email(subject=row["subject"] if with_subject else "", message=row["message"], is_spam=row["label"] == 1)
+        for row in df.to_dict("records")
+    ]
+
+    return deduplicate_emails(emails)
 
 def load_emails_from_spamassasin_dataset() -> list[Email]:
 
     dataset = load_dataset(SPAMASSASSIN_DATASET_NAME, revision="refs/convert/parquet", data_dir="text")["train"]
     # label is a ClassLabel with names ["spam", "ham"], so 0 means spam; resolve by name, not number
     spam_label = dataset.features["label"].str2int("spam")
-    # Each "text" is a JSON-encoded string holding only the email body (no subject or date)
     emails = [
-        Email(message=json.loads(row["text"]), is_spam=row["label"] == spam_label, id=i)
+        Email(message=_flatten_body(json.loads(row["text"])), is_spam=row["label"] == spam_label, id=i)
         for i, row in enumerate(dataset)
     ]
 

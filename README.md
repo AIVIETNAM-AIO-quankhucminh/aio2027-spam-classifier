@@ -12,68 +12,55 @@ uv run python -m nltk.downloader stopwords
 
 ## Data
 
-Download the
-[Enron-Spam CSV](https://github.com/MWiechmann/enron_spam_data/blob/master/enron_spam_data.zip)
-and extract the ZIP so the CSV is at `data/raw/enron_spam_data.csv`.
-Git ignores `data/raw/`; do not commit the dataset.
-The experiments and the Streamlit demo both read this file.
+The experiments use three corpora:
+
+| Corpus | Source | Where it goes |
+| --- | --- | --- |
+| Enron-Spam | [enron_spam_data.zip](https://github.com/MWiechmann/enron_spam_data/blob/master/enron_spam_data.zip) | `data/raw/enron_spam_data.csv` |
+| Ling-Spam | [Ling-Spam Dataset on Kaggle](https://www.kaggle.com/datasets/mandygu/lingspam-dataset) (`messages.csv`) | `data/raw/messages.csv` |
+| SpamAssassin | Hugging Face dataset `talby/spamassassin` | downloaded automatically on first run |
+
+Download the Enron and Ling-Spam files yourself. They are not in the repository:
+git ignores everything in `data/raw/` except its `.gitignore`. For Ling-Spam, sign in
+to Kaggle, download the dataset, unzip it, and put `messages.csv` (columns `subject`,
+`message`, `label`) in `data/raw/`. Duplicate emails are
+removed when each corpus is loaded.
 
 ## Run
 
 ```bash
-uv run streamlit run app.py
-uv run python -m spam_classifier.run_experiments
+uv run python -m spam_classifier.run_experiments [--all-variants]
+uv run python -m spam_classifier.run_analysis
+uv run python -m spam_classifier.run_plots
 ```
 
-Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-Enter a subject and body, then click **Classify email**. Empty inputs are allowed.
-The word-score detector returns **Not spam** when it recognizes no words.
-Confidence is the spam score for a spam verdict and `1 - score` otherwise,
-displayed as a percentage. It is a model score, not a calibrated probability.
+**`run_experiments`** runs six training scenarios: `enron`, `spamassassin`, `ling`,
+`enron_spamassassin`, `enron_ling` and `spamassassin_ling`. Each runs for 5 seeds
+on body text only. Every corpus is split 80/20, stratified by label. A corpus used for
+training is tested on its 20% split; any other corpus is tested in full. It writes:
 
-The same page shows dataset statistics, frequent training words, all six
-experiment rows and a selectable confusion matrix. Both entry points use the
-same CSV loader, deduplication, stratified 80/20 split (seed 42), Enron filler
-list, filters and evaluation code. The report matches the Enron test rows of
-the CLI's first training scenario. The CLI also downloads SpamAssassin and
-runs all three training scenarios.
-The demo needs only the local Enron CSV and the NLTK stopwords corpus.
+- `docs/experiment_results/raw/results_<scenario>.csv`: one row per seed
+- `docs/experiment_results/summary/summary_<scenario>.csv`: mean and std over seeds
 
-SC-8 is not implemented on this branch, so SC-7 uses the allowed single-detector
-scope: `load_detectors()` returns `(word_filter,)`. Once SC-8 registers
-`naive_bayes_cleaned` in the Enron dictionary from `build_filters()`, the app
-will load it and show its verdict, confidence and report row too.
+By default it runs `always_not_spam`, `word_scores` and `naive_bayes_keep_all`, which
+use the same keep-all preprocessing so that only the model differs. `--all-variants`
+adds the preprocessing variants `no_stopwords`, `no_filler_words`, `no_rare_words`,
+`word_scores_cleaned` and `naive_bayes_cleaned`. Only this mode saves the
+`no_stopwords` vocabulary (`docs/<scenario>_no_stopwords_vocab.csv`, git-ignored)
+that `run_analysis` needs.
 
-Example emails:
+**`run_analysis`** reads those vocabularies and writes one filler-word list per scenario
+to `docs/filler_list_<scenario>_train.csv` (the `spamassassin` file is spelled
+`filler_list_spamassasin_train.csv`). A filler word is frequent and its score is
+close to the average. If a list is missing, the filler-word variants remove no filler
+words.
 
-| Input | Subject | Body | Expected verdict |
-| --- | --- | --- | --- |
-| Spam | WIN FREE MONEY NOW | Congratulations! Claim your free cash prize. Click here for this limited offer. | Spam |
-| Normal | Project meeting tomorrow | Please review the attached budget report before our team meeting. Let us discuss the project schedule tomorrow. | Not spam |
-| Empty | (leave blank) | (leave blank) | Not spam |
+**`run_plots`** reads the summaries and writes:
 
-## Startup measurements
-
-Measured on Windows with Python 3.13.7 and Streamlit 1.67.0 on 2026-12-05,
-using the full 51,656,345-byte CSV: 30,494 deduplicated emails, 24,395 training
-and 6,099 test emails. Two fresh Python processes took **47.5–49.3 seconds**
-to render the full app and report through Streamlit's `AppTest`.
-This includes Python imports, CSV loading, splitting, fitting and all six
-experiments; it excludes package/corpus installation and browser/server startup.
-Cached email submissions took **0.40–0.44 seconds**. The examples above gave
-Spam (74.3%), Not spam (78.2%) and Not spam (100.0%), respectively.
-
-Filters and the shared split use `st.cache_resource`; report results use
-`st.cache_data`. Open the page once before presenting and leave the server
-running. Widget changes and further sessions reuse the fitted filters and
-results. Restarting the server clears the in-memory caches; restart after
-replacing the CSV or training configuration.
-
-Reproduce the timing in a fresh process from the repository root:
-
-```bash
-uv run python -c "from time import perf_counter; start = perf_counter(); from streamlit.testing.v1 import AppTest; app = AppTest.from_file('app.py', default_timeout=180).run(); assert not app.exception; print('Cold seconds:', perf_counter() - start); start = perf_counter(); app.run(); assert not app.exception; print('Cached seconds:', perf_counter() - start)"
-```
+- FPR and F1 heatmaps (`*_heatmap_*.png`) and pooled-vs-single bar charts
+  (`pooled_*.png`) to `docs/experiment_results/figures/`
+- `docs/experiment_results/summary/pooled_unseen.csv`: results on the corpus each
+  pooled scenario left out of training
 
 ## Test
 

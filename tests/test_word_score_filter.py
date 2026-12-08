@@ -11,7 +11,9 @@ class WordScoreFilterTest(unittest.TestCase):
         spam_filter = WordScoreFilter(Preprocessor([]))
         spam_filter.fit(make_train_emails())
 
-        self.assertAlmostEqual(spam_filter.score(make_new_email()), 0.625)
+        # 11 spam words, 10 normal words. free and money score 1, meeting 0, and
+        # your (1 spam, 1 normal) scores (1/11) / (1/11 + 1/10) = 10/21; "for" is unknown.
+        self.assertAlmostEqual(spam_filter.score(make_new_email()), (2 + 10 / 21) / 4)
         self.assertTrue(spam_filter.predict(make_new_email())[0])
 
     def test_email_with_only_unknown_words_is_not_spam(self):
@@ -19,6 +21,15 @@ class WordScoreFilterTest(unittest.TestCase):
         spam_filter.fit(make_train_emails())
 
         self.assertFalse(spam_filter.predict(Email("", "zebra"))[0])
+
+    def test_score_ignores_class_balance(self):
+        # One spam email, three normal ones: "hello" is as common in each class, so it is neutral.
+        emails = [Email("", "hello offer", True)] + [Email("", "hello meeting", False)] * 3
+        spam_filter = WordScoreFilter(Preprocessor([]))
+        spam_filter.fit(emails)
+
+        self.assertAlmostEqual(spam_filter.word_score(1, 3), 0.5)
+        self.assertAlmostEqual(spam_filter.score(Email("", "hello")), 0.5)
 
     def test_top_spam_words(self):
         spam_filter = WordScoreFilter(Preprocessor([]))

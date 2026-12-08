@@ -1,80 +1,87 @@
 from .filters import WordScoreFilter, AlwaysNotSpamFilter, NaiveBayesFilter
-from .preprocessing import Preprocessor, STOPWORDS, FILLER_WORDS_ENRON, FILLER_WORDS_SPAMASSASSIN, FILLER_WORDS_COMBINED
-from .dataset import Email,load_emails_from_enron, split_emails, load_emails_from_spamassasin_dataset
-from .evaluation import Evaluator
+from .preprocessing import (Preprocessor, STOPWORDS, FILLER_WORDS_ENRON, FILLER_WORDS_SPAMASSASSIN, FILLER_WORDS_ENRON_SPAMASSASSIN,
+                            FILLER_WORDS_ENRON_LING, FILLER_WORDS_LING, FILLER_WORDS_SPAMASSASSIN_LING)
+from .run_analysis import vocab_path
+from .dataset import Email,load_emails_from_enron, split_emails, load_emails_from_spamassasin_dataset, load_emails_from_ling_spam
+from .evaluation import Evaluator, results_table, summarize_seeds
+import argparse
 from pathlib import Path
 from tqdm import tqdm
 import pandas as pd
 
-"""Run with: uv run python -m spam_classifier.run_experiments"""
+EXPERIMENT_RESULTS_DIR = Path("docs/experiment_results/raw")
+SUMMARY_DIR = Path("docs/experiment_results/summary")
+SEEDS = [1, 2, 3, 4, 5]
+# (scenario, training corpora): same order as build_filters. A corpus in the training set is
+# tested on its 20% split, any other corpus on its full set.
+SCENARIOS = [
+    ("enron", ["enron"]),
+    ("spamassassin", ["spamassassin"]),
+    ("enron_spamassassin", ["spamassassin", "enron"]),
+    ("enron_ling", ["enron", "ling"]),
+    ("ling", ["ling"]),
+    ("spamassassin_ling", ["spamassassin", "ling"]),
+]
+TEST_SET_NAMES = {"enron": "enron_test", "spamassassin": "spamassassin_test", "ling": "ling_spam_test"}
 
-def build_filters() -> dict:
-    """Return {name: detector} for the results table, changing one thing at a time:
+"""Run with: uv run python -m spam_classifier.run_experiments [--all-variants]"""
+
+# The filters the research compares: a trivial baseline plus both models on the same
+# keep-all preprocessing, so only the model differs. --all-variants adds the preprocessing variants.
+CORE_FILTERS = ["always_not_spam", "word_scores", "naive_bayes_keep_all"]
+
+def filters_with_filler_list(filler_words: list[str], all_variants: bool = False) -> dict:
+    """Return {name: detector} for the results table, changing one thing at a time.
+
+    By default only CORE_FILTERS are returned. With all_variants=True every variant is returned:
 
     always_not_spam, word_scores, no_stopwords, no_filler_words,
-    no_rare_words, word_scores_cleaned, naive_bayes_cleaned.
+    no_rare_words, word_scores_cleaned, naive_bayes_keep_all, naive_bayes_cleaned.
+
+    filler_words is the training scenario's filler list; no_filler_words,
+    word_scores_cleaned and naive_bayes_cleaned remove it.
     """
-    preprocessor_keep_all = Preprocessor([])
-    preprocessor_no_stopwords = Preprocessor(STOPWORDS)
-    preprocessor_no_filler_words_enron = Preprocessor(FILLER_WORDS_ENRON)
-    preprocessor_no_filler_words_spamassassin = Preprocessor(FILLER_WORDS_SPAMASSASSIN)
-    preprocessor_no_filler_words_combined = Preprocessor(FILLER_WORDS_COMBINED)
-    preprocessor_cleaned_enron = Preprocessor(STOPWORDS + FILLER_WORDS_ENRON)
-    preprocessor_cleaned_spamassassin = Preprocessor(STOPWORDS + FILLER_WORDS_SPAMASSASSIN)
-    preprocessor_cleaned_combined = Preprocessor(STOPWORDS + FILLER_WORDS_COMBINED)
-
-    always_not_spam = AlwaysNotSpamFilter()
-    word_scores_keep_all = WordScoreFilter(preprocessor_keep_all,0)
-    word_scores_no_stopwords = WordScoreFilter(preprocessor_no_stopwords,0)
-    word_scores_no_filler_words_enron = WordScoreFilter(preprocessor_no_filler_words_enron,0)
-    word_scores_no_filler_words_spamassassin = WordScoreFilter(preprocessor_no_filler_words_spamassassin,0)
-    word_scores_no_filler_words_combined = WordScoreFilter(preprocessor_no_filler_words_combined,0)
-    word_scores_no_rare_words = WordScoreFilter(preprocessor_keep_all, 2)
-    word_scores_cleaned_enron = WordScoreFilter(preprocessor_cleaned_enron, 2)
-    word_scores_cleaned_spamassassin = WordScoreFilter(preprocessor_cleaned_spamassassin, 2)
-    word_scores_cleaned_combined = WordScoreFilter(preprocessor_cleaned_combined, 2)
-    #naive_bayes_cleaned = NaiveBayesFilter(preprocessor_cleaned, 5)
-
-    filters_enron = {
-        "always_not_spam": always_not_spam,
-        "word_scores": word_scores_keep_all,
-        "no_stopwords": word_scores_no_stopwords,
-        "no_filler_words": word_scores_no_filler_words_enron,
-        "no_rare_words": word_scores_no_rare_words,
-        "word_scores_cleaned": word_scores_cleaned_enron,
-        #"naive_bayes_cleaned": naive_bayes_cleaned
+    keep_all = Preprocessor([])
+    no_stopwords = Preprocessor(STOPWORDS)
+    no_filler_words = Preprocessor(filler_words)
+    cleaned = Preprocessor(STOPWORDS + filler_words)
+    filters = {
+        "always_not_spam": AlwaysNotSpamFilter(),
+        "word_scores": WordScoreFilter(keep_all, 0),
+        "no_stopwords": WordScoreFilter(no_stopwords, 0),
+        "no_filler_words": WordScoreFilter(no_filler_words, 0),
+        "no_rare_words": WordScoreFilter(keep_all, 2),
+        "word_scores_cleaned": WordScoreFilter(cleaned, 2),
+        "naive_bayes_keep_all": NaiveBayesFilter(keep_all, 0),
+        "naive_bayes_cleaned": NaiveBayesFilter(cleaned, 2)
     }
+    if all_variants:
+        return filters
+    return {name: filters[name] for name in CORE_FILTERS}
 
-    filters_spamassassin = {
-        "always_not_spam": always_not_spam,
-        "word_scores": word_scores_keep_all,
-        "no_stopwords": word_scores_no_stopwords,
-        "no_filler_words": word_scores_no_filler_words_spamassassin,
-        "no_rare_words": word_scores_no_rare_words,
-        "word_scores_cleaned": word_scores_cleaned_spamassassin,
-        #"naive_bayes_cleaned": naive_bayes_cleaned
-    }
-
-    filters_combined = {
-        "always_not_spam": always_not_spam,
-        "word_scores": word_scores_keep_all,
-        "no_stopwords": word_scores_no_stopwords,
-        "no_filler_words": word_scores_no_filler_words_combined,
-        "no_rare_words": word_scores_no_rare_words,
-        "word_scores_cleaned": word_scores_cleaned_combined,
-        #"naive_bayes_cleaned": naive_bayes_cleaned
-    }
-
-    return filters_enron, filters_spamassassin, filters_combined
+def build_filters(all_variants: bool = False) -> tuple[dict, dict, dict, dict, dict, dict]:
+    """Return one filter dict per training scenario, each using that scenario's filler list:
+    Enron, SpamAssassin, Enron + SpamAssassin, Enron + Ling Spam, Ling Spam, SpamAssassin + Ling Spam.
+    """
+    return (
+        filters_with_filler_list(FILLER_WORDS_ENRON, all_variants),
+        filters_with_filler_list(FILLER_WORDS_SPAMASSASSIN, all_variants),
+        filters_with_filler_list(FILLER_WORDS_ENRON_SPAMASSASSIN, all_variants),
+        filters_with_filler_list(FILLER_WORDS_ENRON_LING, all_variants),
+        filters_with_filler_list(FILLER_WORDS_LING, all_variants),
+        filters_with_filler_list(FILLER_WORDS_SPAMASSASSIN_LING, all_variants),
+    )
 
 def avg_tokens(emails: list, preprocessor) -> float:
     return sum(len(preprocessor.tokenize(e)) for e in emails) / len(emails) if emails else 0.0
 
-def run_experiments(
-    filters: dict, train_emails: list, test_sets: dict,
-    export_dir: str | Path | None = "docs",
-) -> dict:
-    """Fit every detector on train_emails and return {name: metrics dict} on test_emails."""
+def run_experiments(filters: dict, train_emails: list, test_sets: dict, scenario: str, save_vocab: bool = True) -> dict:
+    """Fit every detector on train_emails and return {name: metrics dict} on test_emails.
+
+    The no_stopwords vocabulary is saved per scenario (only when that variant is run, i.e.
+    with all_variants); run_analysis derives the scenario's filler list from it.
+    Pass save_vocab=False to skip saving.
+    """
     evaluators = {name: Evaluator(test_emails) for name, test_emails in test_sets.items()}
     results = {}
     progress = tqdm(filters.items(), desc="Experiments", unit="filter")
@@ -82,50 +89,71 @@ def run_experiments(
         progress.set_postfix_str(name)
         filter.fit(train_emails)
         vocab = filter.get_vocabulary() if isinstance(filter, WordScoreFilter) else {}
-        # The web report is read-only; the CLI keeps its vocabulary exports.
-        if export_dir is not None:
-            output_dir = Path(export_dir)
+        # NaiveBayesFilter keeps no scored vocabulary; its size is the distinct training words it smooths over.
+        vocabulary_size = filter.vocab_size if isinstance(filter, NaiveBayesFilter) else len(vocab)
+        if save_vocab and name == "no_stopwords":
             df = pd.DataFrame.from_dict(vocab, orient="index")
             df.index.name = "word"
-            df.to_csv(output_dir / f"{name}_vocab.csv", index=True)
-        
+            df.to_csv(vocab_path(scenario), index=True)
+
         for test_name, evaluator in evaluators.items():
             metrics = evaluator.evaluate(filter)
             if name not in results:
                 results[name] = {}
             results[name][test_name] = metrics
             results[name][test_name].update({
-                "vocabulary_size": len(vocab),
+                "vocabulary_size": vocabulary_size,
                 "top_spam_words": [entry[0] for entry in list(vocab.items())[:10]],
                 "avg_tokens": avg_tokens(test_sets[test_name], filter.preprocessor) if hasattr(filter, 'preprocessor') else 0.0
             })
     return results
 
+def run_seed(corpora: dict, seed: int, save_vocab: bool, all_variants: bool = False) -> dict:
+    """Split every corpus with the seed, build fresh filters and run all scenarios.
+
+    Returns {scenario: results_table rows}, each row tagged with the seed.
+    """
+    splits = {name: split_emails(emails, seed=seed) for name, emails in corpora.items()}
+    all_filters = build_filters(all_variants)
+    rows_by_scenario = {}
+    for (scenario, train_corpora), filters in zip(SCENARIOS, all_filters):
+        train_emails = [e for c in train_corpora for e in splits[c][0]]
+        test_sets = {TEST_SET_NAMES[c]: splits[c][1] if c in train_corpora else corpora[c] for c in corpora}
+        print(f"---Seed {seed}, {scenario}: training on {len(train_emails)} emails, testing on "
+              + ", ".join(f"{len(emails)} {name}" for name, emails in test_sets.items()) + ".---")
+        results = run_experiments(filters, train_emails, test_sets, scenario, save_vocab)
+        rows_by_scenario[scenario] = [{"seed": seed, **row} for row in results_table(results)]
+    return rows_by_scenario
+
+def run_all_seeds(corpora: dict, seeds: list[int] = SEEDS, raw_dir: Path = EXPERIMENT_RESULTS_DIR, summary_dir: Path = SUMMARY_DIR,
+                  all_variants: bool = False):
+    """Run every scenario for every seed, then write results_<scenario>.csv (all seeds' rows)
+    and summary_<scenario>.csv (mean and std over seeds). The vocabulary is saved for the first seed only.
+    """
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    summary_dir.mkdir(parents=True, exist_ok=True)
+    all_rows = {scenario: [] for scenario, _ in SCENARIOS}
+    for n, seed in enumerate(seeds):
+        for scenario, rows in run_seed(corpora, seed, save_vocab=(n == 0), all_variants=all_variants).items():
+            all_rows[scenario] += rows
+    for scenario, rows in all_rows.items():
+        pd.DataFrame(rows).to_csv(raw_dir / f"results_{scenario}.csv", index=False)
+        pd.DataFrame(summarize_seeds(rows)).to_csv(summary_dir / f"summary_{scenario}.csv", index=False)
+        print(f"---Results for {scenario} training scenario saved to {raw_dir / f'results_{scenario}.csv'} and {summary_dir / f'summary_{scenario}.csv'}---")
 
 def main():
-    """Load the emails, split them, run the experiments and print the results table."""
+    """Load the emails once (body text only), then run every scenario for every seed."""
+    parser = argparse.ArgumentParser(description="Run the spam filter experiments.")
+    parser.add_argument("--all-variants", action="store_true",
+                        help="also run the word-score and Naive Bayes preprocessing variants "
+                             "(no_stopwords, no_filler_words, no_rare_words, *_cleaned)")
+    args = parser.parse_args()
+    corpora = {
+        "enron": load_emails_from_enron(with_subject=False),
+        "spamassassin": load_emails_from_spamassasin_dataset(),
+        "ling": load_emails_from_ling_spam(with_subject=False),
+    }
+    run_all_seeds(corpora, all_variants=args.all_variants)
 
-    enron_ds = load_emails_from_enron()
-    spamassassin_ds = load_emails_from_spamassasin_dataset()
-    train_emails_enron, test_emails_enron = split_emails(enron_ds)
-    train_emails_spamassassin, test_emails_spamassassin = split_emails(spamassassin_ds)
-
-    filters_enron, filters_spamassassin, filters_combined = build_filters()
-
-    print(f"---Training on {len(train_emails_enron)} Enron emails, testing on {len(test_emails_enron)} Enron emails and {len(spamassassin_ds)} SpamAssassin emails.---")
-    results_1 = run_experiments(filters_enron, train_emails_enron, {"enron_test": test_emails_enron, "spamassassin_test": spamassassin_ds})
-    for name, metrics in results_1.items():
-        print(f"{name}: {metrics}")
-
-    print(f"---Training on {len(train_emails_spamassassin)} SpamAssassin emails, testing on {len(test_emails_spamassassin)} SpamAssassin emails and {len(enron_ds)} Enron emails.---")
-    results_2 = run_experiments(filters_spamassassin, train_emails_spamassassin, {"enron_test": enron_ds, "spamassassin_test": test_emails_spamassassin})
-    for name, metrics in results_2.items():
-        print(f"{name}: {metrics}")
-
-    print(f"---Training on {len(train_emails_spamassassin + train_emails_enron)} from both datasets, testing on {len(test_emails_spamassassin)} SpamAssassin emails and {len(test_emails_enron)} Enron emails.---")
-    results_3 = run_experiments(filters_combined, train_emails_spamassassin + train_emails_enron, {"enron_test": test_emails_enron, "spamassassin_test": test_emails_spamassassin})
-    for name, metrics in results_3.items():
-        print(f"{name}: {metrics}")
-
-if __name__ == "__main__": 
+if __name__ == "__main__":
     main()
