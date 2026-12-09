@@ -23,10 +23,19 @@ class FilterSelectionTest(unittest.TestCase):
 
 
 class AblationScopeTest(unittest.TestCase):
-    def test_ablation_scope_is_single_corpus_two_seeds(self):
-        from spam_classifier.run_experiments import ABLATION_SCENARIOS, ABLATION_SEEDS
-        self.assertEqual(ABLATION_SCENARIOS, ["enron", "spamassassin", "ling"])
-        self.assertEqual(ABLATION_SEEDS, [1, 2])
+    def test_ablation_runs_every_scenario_and_seed(self):
+        from unittest import mock
+        import spam_classifier.run_experiments as rx
+        with mock.patch.object(rx, "run_all_seeds") as run_all, \
+             mock.patch.object(rx, "load_emails_from_enron", return_value=[]), \
+             mock.patch.object(rx, "load_emails_from_spamassasin_dataset", return_value=[]), \
+             mock.patch.object(rx, "load_emails_from_ling_spam", return_value=[]), \
+             mock.patch("sys.argv", ["run_experiments", "--artifact-ablation"]):
+            rx.main()
+        kwargs = run_all.call_args.kwargs
+        self.assertTrue(kwargs["artifact_ablation"])
+        self.assertNotIn("seeds", kwargs)      # default SEEDS
+        self.assertNotIn("scenarios", kwargs)  # every scenario
 
     def test_run_seed_restricts_to_given_scenarios(self):
         from unittest import mock

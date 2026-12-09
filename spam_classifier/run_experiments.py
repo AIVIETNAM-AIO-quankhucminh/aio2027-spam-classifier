@@ -16,9 +16,6 @@ SUMMARY_DIR = Path("docs/experiment_results/summary")
 ABLATION_RESULTS_DIR = Path("docs/experiment_results/artifact_ablation/raw")
 ABLATION_SUMMARY_DIR = Path("docs/experiment_results/artifact_ablation/summary")
 SEEDS = [1, 2, 3, 4, 5]
-# The ablation is slow, so it runs on single-corpus training only, over fewer seeds.
-ABLATION_SEEDS = [1, 2]
-ABLATION_SCENARIOS = ["enron", "spamassassin", "ling"]
 # (scenario, training corpora): same order as build_filters. A corpus in the training set is
 # tested on its 20% split, any other corpus on its full set.
 SCENARIOS = [
@@ -190,9 +187,8 @@ def main():
                         help="also run the word-score and Naive Bayes preprocessing variants "
                              "(no_stopwords, no_filler_words, no_rare_words, *_cleaned)")
     parser.add_argument("--artifact-ablation", action="store_true",
-                        help="run the artifact ablation (baseline, no_artifacts, random_control) on single-corpus "
-                             "training (ABLATION_SCENARIOS) over ABLATION_SEEDS and write to "
-                             "docs/experiment_results/artifact_ablation/")
+                        help="run the artifact ablation (baseline, no_artifacts, random_control) on every scenario "
+                             "and seed and write to docs/experiment_results/artifact_ablation/")
     args = parser.parse_args()
     corpora = {
         "enron": load_emails_from_enron(with_subject=False),
@@ -200,8 +196,7 @@ def main():
         "ling": load_emails_from_ling_spam(with_subject=False),
     }
     if args.artifact_ablation:
-        run_all_seeds(corpora, seeds=ABLATION_SEEDS, raw_dir=ABLATION_RESULTS_DIR, summary_dir=ABLATION_SUMMARY_DIR,
-                      artifact_ablation=True, scenarios=ABLATION_SCENARIOS)
+        run_all_seeds(corpora, raw_dir=ABLATION_RESULTS_DIR, summary_dir=ABLATION_SUMMARY_DIR, artifact_ablation=True)
     else:
         run_all_seeds(corpora, all_variants=args.all_variants)
 
