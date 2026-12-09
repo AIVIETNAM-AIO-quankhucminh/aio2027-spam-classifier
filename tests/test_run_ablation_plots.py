@@ -10,6 +10,7 @@ import pandas as pd
 from spam_classifier.run_ablation_plots import (MODELS, ARMS, load_ablation, main, paired_deltas, plot_delta_readout,
                                                 plot_removal_volume)
 from spam_classifier.run_experiments import TEST_SET_NAMES
+from spam_classifier.evaluation.report import plot_cross_corpus_heatmap
 
 DETECTORS = ["always_not_spam", "word_scores", "naive_bayes_keep_all", "word_scores_no_artifacts",
              "naive_bayes_no_artifacts", "word_scores_random_control", "naive_bayes_random_control"]
@@ -29,11 +30,11 @@ def raw_rows(scenario, seeds=(1, 2)):
     return pd.DataFrame(rows).assign(scenario=scenario)
 
 
-def write_results(directory: Path):
+def write_results(directory: Path, include_all: bool = True):
     (directory / "raw").mkdir()
     (directory / "summary").mkdir()
     stats = []
-    for scenario in SINGLE + [ALL]:
+    for scenario in SINGLE + ([ALL] if include_all else []):
         raw = raw_rows(scenario).drop(columns="scenario")
         if scenario in SINGLE:
             raw.to_csv(directory / "raw" / f"results_{scenario}.csv", index=False)
@@ -122,6 +123,18 @@ class FiguresAndMainTest(unittest.TestCase):
             readout = pd.read_csv(directory / "summary" / "ablation_readout.csv")
             self.assertEqual(len(readout), 3 * 2 * 3 * 2 * 3)  # scenarios x models x arms x metrics x test sets
             self.assertTrue((directory / "summary" / "ablation_stats_summary.csv").exists())
+
+    def test_main_without_all_three_scenario(self):
+        """The ablation runs single-corpus training only: no all-three summary, heatmaps get 3 rows."""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            write_results(directory, include_all=False)
+            main(directory)
+            self.assertTrue((directory / "figures" / "fpr_heatmap_naive_bayes_no_artifacts.png").exists())
+            _, summary, _ = load_ablation(directory)
+            fig = plot_cross_corpus_heatmap(summary, "naive_bayes_no_artifacts", "fpr")
+            self.assertEqual(len(fig.axes[0].get_yticks()), 3)
+            plt.close(fig)
 
     def test_missing_dir_raises_clear_error(self):
         with tempfile.TemporaryDirectory() as tmp:

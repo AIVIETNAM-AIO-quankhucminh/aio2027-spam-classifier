@@ -84,7 +84,9 @@ def plot_cross_corpus_heatmap(summary, detector_name: str, metric: str = "fpr"):
     """
     df = pd.DataFrame(summary)
     df = df[df["detector_name"] == detector_name].set_index(["scenario", "test_set"])
-    train_rows = [(key, label) for key, label, _ in CORPORA] + [(ALL_CORPORA_SCENARIO, "All three")]
+    # The all-three row is drawn only when the summary has it (the artifact ablation trains on single corpora only).
+    has_all = ALL_CORPORA_SCENARIO in df.index.get_level_values("scenario")
+    train_rows = [(key, label) for key, label, _ in CORPORA] + ([(ALL_CORPORA_SCENARIO, "All three")] if has_all else [])
     mean = np.array([[df.loc[(train, test), f"{metric}_mean"] for _, _, test in CORPORA] for train, _ in train_rows])
     std = np.array([[df.loc[(train, test), f"{metric}_std"] for _, _, test in CORPORA] for train, _ in train_rows])
 
@@ -93,7 +95,8 @@ def plot_cross_corpus_heatmap(summary, detector_name: str, metric: str = "fpr"):
     fig.colorbar(image, ax=ax, label=METRIC_LABELS.get(metric, metric))
     ax.set_xticks(range(len(CORPORA)), labels=[label for _, label, _ in CORPORA])
     ax.set_yticks(range(len(train_rows)), labels=[label for _, label in train_rows])
-    ax.axhline(len(CORPORA) - 0.5, color="white", linewidth=4)
+    if has_all:
+        ax.axhline(len(CORPORA) - 0.5, color="white", linewidth=4)
     ax.set_xlabel("Tested on")
     ax.set_ylabel("Trained on")
     ax.set_title(f"{DETECTOR_LABELS.get(detector_name, detector_name)}: {METRIC_LABELS.get(metric, metric)}")

@@ -16,6 +16,9 @@ SUMMARY_DIR = Path("docs/experiment_results/summary")
 ABLATION_RESULTS_DIR = Path("docs/experiment_results/artifact_ablation/raw")
 ABLATION_SUMMARY_DIR = Path("docs/experiment_results/artifact_ablation/summary")
 SEEDS = [1, 2, 3, 4, 5]
+# The ablation is slow, so it runs on single-corpus training only, over fewer seeds.
+ABLATION_SEEDS = [1, 2]
+ABLATION_SCENARIOS = ["enron", "spamassassin", "ling"]
 # (scenario, training corpora): same order as build_filters. A corpus in the training set is
 # tested on its 20% split, any other corpus on its full set.
 SCENARIOS = [
@@ -130,17 +133,21 @@ def run_experiments(filters: dict, train_emails: list, test_sets: dict, scenario
     return results
 
 def run_seed(corpora: dict, seed: int, save_vocab: bool, all_variants: bool = False,
-             artifact_ablation: bool = False, ablation_stats: list | None = None) -> dict:
+             artifact_ablation: bool = False, ablation_stats: list | None = None,
+             scenarios: list[str] | None = None) -> dict:
     """Split every corpus with the seed, build fresh filters and run all scenarios.
 
     Returns {scenario: results_table rows}, each row tagged with the seed.
     With artifact_ablation the ablation filters replace the usual ones; the random control is built from each
     scenario's training emails, and its stats (plus seed and scenario) are appended to ablation_stats if given.
+    scenarios, if given, restricts the run to those scenario names (default: all of SCENARIOS).
     """
     splits = {name: split_emails(emails, seed=seed) for name, emails in corpora.items()}
     all_filters = build_filters(all_variants)
     rows_by_scenario = {}
     for (scenario, train_corpora), filters in zip(SCENARIOS, all_filters):
+        if scenarios is not None and scenario not in scenarios:
+            continue
         train_emails = [e for c in train_corpora for e in splits[c][0]]
         if artifact_ablation:
             control_words, stats = frequency_matched_control(train_emails, seed, scenario)
@@ -155,18 +162,19 @@ def run_seed(corpora: dict, seed: int, save_vocab: bool, all_variants: bool = Fa
     return rows_by_scenario
 
 def run_all_seeds(corpora: dict, seeds: list[int] = SEEDS, raw_dir: Path = EXPERIMENT_RESULTS_DIR, summary_dir: Path = SUMMARY_DIR,
-                  all_variants: bool = False, artifact_ablation: bool = False):
+                  all_variants: bool = False, artifact_ablation: bool = False, scenarios: list[str] | None = None):
     """Run every scenario for every seed, then write results_<scenario>.csv (all seeds' rows)
     and summary_<scenario>.csv (mean and std over seeds). The vocabulary is saved for the first seed only.
     With artifact_ablation, also write ablation_stats.csv (one row per seed and scenario) in raw_dir.
     """
     raw_dir.mkdir(parents=True, exist_ok=True)
     summary_dir.mkdir(parents=True, exist_ok=True)
-    all_rows = {scenario: [] for scenario, _ in SCENARIOS}
+    all_rows = {scenario: [] for scenario, _ in SCENARIOS if scenarios is None or scenario in scenarios}
     ablation_stats = []
     for n, seed in enumerate(seeds):
         for scenario, rows in run_seed(corpora, seed, save_vocab=(n == 0), all_variants=all_variants,
-                                        artifact_ablation=artifact_ablation, ablation_stats=ablation_stats).items():
+                                        artifact_ablation=artifact_ablation, ablation_stats=ablation_stats,
+                                        scenarios=scenarios).items():
             all_rows[scenario] += rows
     if artifact_ablation:
         pd.DataFrame(ablation_stats).to_csv(raw_dir / "ablation_stats.csv", index=False)
@@ -182,7 +190,8 @@ def main():
                         help="also run the word-score and Naive Bayes preprocessing variants "
                              "(no_stopwords, no_filler_words, no_rare_words, *_cleaned)")
     parser.add_argument("--artifact-ablation", action="store_true",
-                        help="run the artifact ablation (baseline, no_artifacts, random_control) and write to "
+                        help="run the artifact ablation (baseline, no_artifacts, random_control) on single-corpus "
+                             "training (ABLATION_SCENARIOS) over ABLATION_SEEDS and write to "
                              "docs/experiment_results/artifact_ablation/")
     args = parser.parse_args()
     corpora = {
@@ -191,7 +200,8 @@ def main():
         "ling": load_emails_from_ling_spam(with_subject=False),
     }
     if args.artifact_ablation:
-        run_all_seeds(corpora, raw_dir=ABLATION_RESULTS_DIR, summary_dir=ABLATION_SUMMARY_DIR, artifact_ablation=True)
+        run_all_seeds(corpora, seeds=ABLATION_SEEDS, raw_dir=ABLATION_RESULTS_DIR, summary_dir=ABLATION_SUMMARY_DIR,
+                      artifact_ablation=True, scenarios=ABLATION_SCENARIOS)
     else:
         run_all_seeds(corpora, all_variants=args.all_variants)
 

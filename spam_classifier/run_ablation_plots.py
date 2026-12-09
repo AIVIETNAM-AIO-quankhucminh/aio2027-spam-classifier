@@ -141,8 +141,14 @@ def plot_removal_volume(stats: pd.DataFrame):
 
 
 def load_ablation(results_dir: Path):
-    """Return (raw, summary, stats) DataFrames, or raise FileNotFoundError naming the missing files."""
-    scenarios = SINGLE_CORPUS_SCENARIOS + [ALL_CORPORA_SCENARIO]
+    """Return (raw, summary, stats) DataFrames, or raise FileNotFoundError naming the missing files.
+
+    The all-three-corpora summary is optional (the ablation runs single-corpus training only by default);
+    when present it adds a row to the heatmaps.
+    """
+    scenarios = SINGLE_CORPUS_SCENARIOS
+    if (results_dir / "summary" / f"summary_{ALL_CORPORA_SCENARIO}.csv").exists():
+        scenarios = scenarios + [ALL_CORPORA_SCENARIO]
     needed = ([results_dir / "raw" / "ablation_stats.csv"]
               + [results_dir / "raw" / f"results_{s}.csv" for s in SINGLE_CORPUS_SCENARIOS]
               + [results_dir / "summary" / f"summary_{s}.csv" for s in scenarios])
