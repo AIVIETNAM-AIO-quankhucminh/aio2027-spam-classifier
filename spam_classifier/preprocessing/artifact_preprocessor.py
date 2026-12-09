@@ -1,5 +1,6 @@
 import html
 import re
+from functools import lru_cache
 from html.parser import HTMLParser
 from spam_classifier.dataset.email_message import Email
 from .preprocessor import Preprocessor
@@ -114,17 +115,34 @@ def strip_html(text: str, spans: list | None = None) -> str:
     return "".join(parser.parts)
 
 
-def _sub(regex, text: str, step: str, spans: list | None) -> str:
-    """regex.sub(" ", text), recording each removed match as (step, match) when spans is a list."""
+def _sub(regex, text: str, step: str, spans: list | None, guards: tuple = ()) -> str:
+    """regex.sub(" ", text), recording each removed match as (step, match) when spans is a list.
+
+    guards is a tuple of any-of groups of lowercase literals. Every match of regex must contain at least one
+    literal of each group, so when some group has no literal in the text nothing can match and the text is
+    returned as is. Non-ASCII text is never guarded: IGNORECASE also folds a few non-ASCII characters onto
+    ASCII letters (e.g. U+017F onto "s"), which a plain lower() would miss.
+    """
+    if guards and text.isascii():
+        low = text.lower()
+        if not all(any(g in low for g in group) for group in guards):
+            return text
     def repl(m):
         spans.append((step, m.group(0)))
         return " "
     return regex.sub(repl if spans is not None else " ", text)
 
 
+# Guard for FOOTER_RE: every alternative needs one of these literals (case-insensitive):
+#   mailing list -> "mailing list";  mailman -> "/mailman/";  list-info -> "info" (listinfo / list-info);
+#   yahoo groups, terms of service -> "yahoo";  both unsubscribe lines, "-unsubscribe@", "to (un)subscribe from
+#   this group" and the "send ... unsubscribe ... in the body" form -> "subscribe";  "signoff" forms -> "signoff".
+_FOOTER_GUARDS = (("mailing list", "/mailman/", "info", "subscribe", "yahoo", "signoff"),)
+
+
 def strip_footers(text: str, spans: list | None = None) -> str:
     """Remove mailing-list footer boilerplate (see FOOTER_PATTERNS), keeping the rest of the text."""
-    return _sub(FOOTER_RE, text, "footer", spans)
+    return _sub(FOOTER_RE, text, "footer", spans, _FOOTER_GUARDS)
 
 
 # Forwarded/quoted mail headers, written from generic knowledge of Outlook, Lotus Notes and RFC-822 formats only.
@@ -152,26 +170,51 @@ LOTUS_ADDRESS_RE = re.compile(
     re.IGNORECASE)
 
 
+# Guards (see _sub), one per header regex, from the literals each of its matches must contain:
+#   separators: "original message", "forwarded message", "forwarded by" and "begin forwarded message" -> "original message" or "forwarded";
+#   fields: every match starts with a label then "\s*:" -> ":";
+#   subject: both alternatives start with the word "subject";
+#   Lotus address: needs "/" and "@" (two groups, both required).
+_HEADER_GUARDS = (
+    (HEADER_SEPARATOR_RE, (("original message", "forwarded"),)),
+    (HEADER_FIELDS_RE, ((":",),)),
+    (HEADER_SUBJECT_RE, (("subject",),)),
+    (LOTUS_ADDRESS_RE, (("/",), ("@",))),
+)
+
+
 def strip_forwarded_headers(text: str, spans: list | None = None) -> str:
     """Remove forwarded/quoted mail header lines: separators, header fields with their values, the
     "Subject:" label with its re:/fw: prefixes (the subject text stays) and Lotus Notes addresses."""
-    for regex in (HEADER_SEPARATOR_RE, HEADER_FIELDS_RE, HEADER_SUBJECT_RE, LOTUS_ADDRESS_RE):
-        text = _sub(regex, text, "header", spans)
+    for regex, guards in _HEADER_GUARDS:
+        text = _sub(regex, text, "header", spans, guards)
     return text
+
+
+# URL_RE: the scheme form needs "/" (":" "/" "/" with optional spaces), the bare-domain form needs "/", the "www"
+# form has no "/" but needs "www". EMAIL_RE: every match contains "@".
+_URL_GUARDS = (("/", "www"),)
+_EMAIL_GUARDS = (("@",),)
 
 
 def strip_urls_emails(text: str, spans: list | None = None) -> str:
     """Drop whole URL and email spans, including the space-separated Ling-Spam forms."""
-    return _sub(EMAIL_RE, _sub(URL_RE, text, "url_email", spans), "url_email", spans)
+    return _sub(EMAIL_RE, _sub(URL_RE, text, "url_email", spans, _URL_GUARDS), "url_email", spans, _EMAIL_GUARDS)
+
+
+_ASCII_MIXED_RE = re.compile(r"[A-Za-z][\s\S]*[0-9]|[0-9][\s\S]*[A-Za-z]")
 
 
 def is_artifact_token(token: str) -> bool:
     """True for mixed letter+digit tokens (xyz123, mp3) and hash-like tokens (>= 10 chars, no vowels). <num> is not one."""
     if token == "<num>":
         return False
-    if any(c.isalpha() for c in token) and any(c.isdigit() for c in token):
-        return True
-    return len(token) >= MIN_HASH_LENGTH and not VOWELS & set(token)
+    if token.isascii():
+        if not token.isalpha() and _ASCII_MIXED_RE.search(token):  # all-letter tokens have no digit
+            return True
+    elif any(c.isalpha() for c in token) and any(c.isdigit() for c in token):
+        return True  # non-ASCII: isalpha/isdigit are wider than the regex classes, so keep the exact test
+    return len(token) >= MIN_HASH_LENGTH and VOWELS.isdisjoint(token)
 
 
 class ArtifactPreprocessor(Preprocessor):
@@ -193,7 +236,18 @@ class ArtifactPreprocessor(Preprocessor):
         return cleaned, tokens
 
     def tokenize_text(self, text: str) -> list[str]:
-        return self.clean_and_tokenize(text)[1]
+        tokens = _artifact_tokens(text, self.min_length)
+        if not self.removed_words:
+            return list(tokens)
+        return [t for t in tokens if t == "<num>" or t not in self.removed_words]
+
+
+@lru_cache(maxsize=200_000)
+def _artifact_tokens(text: str, min_length: int) -> tuple[str, ...]:
+    """Artifact-free tokens of text before removed_words are applied (so one entry serves every instance).
+    Cached, as the same email is tokenized several times per run; a tuple so callers cannot mutate it."""
+    pre = ArtifactPreprocessor([], min_length)
+    return tuple(pre.clean_and_tokenize(text)[1])
 
 
 def clean_with_spans(text: str) -> tuple[str, list[tuple[str, str]]]:
