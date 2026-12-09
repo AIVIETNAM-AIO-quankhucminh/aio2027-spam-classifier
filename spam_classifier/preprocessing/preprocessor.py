@@ -15,7 +15,11 @@ class Preprocessor:
     def tokenize(self, email: Email) -> list[str]:
         """Return lowercase tokens, excluding removed words & single character. Numbers are replaced by <num> token
         """
-        text = email.get_text().lower()
+        return self.tokenize_text(email.get_text())
+
+    def tokenize_text(self, text: str) -> list[str]:
+        """tokenize on a raw string."""
+        text = text.lower()
         words = re.findall(self.TOKEN_RE, text)
         result = []
         for word in words:
