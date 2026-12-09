@@ -7,7 +7,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from spam_classifier.run_ablation_plots import (MODELS, ARMS, load_ablation, main, paired_deltas, plot_delta_readout,
+from spam_classifier.run_ablation_plots import (MODELS, ARMS, artifact_share, load_ablation, main, paired_deltas, plot_artifact_share, plot_delta_readout,
                                                 plot_removal_volume)
 from spam_classifier.run_experiments import TEST_SET_NAMES
 from spam_classifier.evaluation.report import plot_cross_corpus_heatmap
@@ -26,7 +26,7 @@ def raw_rows(scenario, seeds=(1, 2)):
             for t, test in enumerate(TEST_SET_NAMES.values()):
                 value = d / 10 + seed / 100 + t / 1000
                 rows.append({"seed": seed, "detector_name": detector, "test_set": test,
-                             "fpr": value, "f1": value, "recall": value})
+                             "fpr": value, "f1": value, "recall": value, "vocabulary_size": 1000 * seed})
     return pd.DataFrame(rows).assign(scenario=scenario)
 
 
@@ -96,6 +96,36 @@ class PairedDeltasTest(unittest.TestCase):
         self.assertIn("artifact_minus_control_std", self.deltas.columns)
 
 
+class ArtifactShareTest(unittest.TestCase):
+    def test_table_math(self):
+        stats = pd.DataFrame([{"seed": 1, "scenario": "enron", "n_removed_vocab": 100, "artifact_occurrence_share": 0.02},
+                              {"seed": 2, "scenario": "enron", "n_removed_vocab": 300, "artifact_occurrence_share": 0.04}])
+        raw = pd.concat([raw_rows("enron"), raw_rows("ling")])  # vocabulary_size 1000 * seed; ling not in stats
+        row = artifact_share(stats, raw).iloc[0]  # vocab shares 0.10 and 0.15
+        self.assertEqual(row["scenario"], "enron")
+        self.assertAlmostEqual(row["vocab_share_mean"], 0.125)
+        self.assertAlmostEqual(row["vocab_share_std"], 0.035355339, places=6)
+        self.assertAlmostEqual(row["occurrence_share_mean"], 0.03)
+        self.assertAlmostEqual(row["occurrence_share_std"], 0.014142136, places=6)
+        self.assertEqual(row["n_removed_vocab_mean"], 200)
+        self.assertEqual(row["vocabulary_size_mean"], 1500)
+        self.assertEqual(len(artifact_share(stats, raw)), 1)
+
+    def test_vocabulary_size_must_be_constant_across_test_sets(self):
+        stats = pd.DataFrame([{"seed": 1, "scenario": "enron", "n_removed_vocab": 1, "artifact_occurrence_share": 0.1}])
+        raw = raw_rows("enron", seeds=(1,))
+        raw.loc[(raw["detector_name"] == "word_scores").idxmax(), "vocabulary_size"] = 5
+        with self.assertRaises(ValueError):
+            artifact_share(stats, raw)
+
+    def test_figure_returns_figure(self):
+        stats = pd.DataFrame([{"seed": s, "scenario": sc, "n_removed_vocab": 10 * s, "artifact_occurrence_share": 0.02}
+                              for s in (1, 2) for sc in SINGLE])
+        fig = plot_artifact_share(artifact_share(stats, pd.concat([raw_rows(sc) for sc in SINGLE])))
+        self.assertIsInstance(fig, plt.Figure)
+        plt.close(fig)
+
+
 class FiguresAndMainTest(unittest.TestCase):
     def test_figure_functions_return_figures(self):
         deltas = paired_deltas(pd.concat([raw_rows(s) for s in SINGLE]))
@@ -116,13 +146,14 @@ class FiguresAndMainTest(unittest.TestCase):
             write_results(directory)
             main(directory)
             figures = {p.name for p in (directory / "figures").iterdir()}
-            expected = {f"ablation_delta_{m}.png" for m in ["fpr", "f1", "recall"]} | {"ablation_removal_volume.png"}
+            expected = {f"ablation_delta_{m}.png" for m in ["fpr", "f1", "recall"]} | {"ablation_removal_volume.png", "artifact_share.png"}
             for detector in ["word_scores", "naive_bayes_keep_all"] + [f"{m}_{a}" for m in MODELS for a in ARMS]:
                 expected |= {f"fpr_heatmap_{detector}.png", f"f1_heatmap_{detector}.png"}
             self.assertEqual(figures, expected)
             readout = pd.read_csv(directory / "summary" / "ablation_readout.csv")
             self.assertEqual(len(readout), 3 * 2 * 3 * 2 * 3)  # scenarios x models x arms x metrics x test sets
             self.assertTrue((directory / "summary" / "ablation_stats_summary.csv").exists())
+            self.assertEqual(len(pd.read_csv(directory / "summary" / "artifact_share.csv")), 3)
 
     def test_main_without_all_three_scenario(self):
         """The ablation runs single-corpus training only: no all-three summary, heatmaps get 3 rows."""

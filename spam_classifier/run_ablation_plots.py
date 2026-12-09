@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.patches import Patch
+from matplotlib.ticker import PercentFormatter
 
 from .evaluation.report import (ALL_CORPORA_SCENARIO, CORPORA, METRIC_LABELS, POOLED_COLOR, SINGLE_COLOR,
                                 TRAINING_CORPORA, plot_cross_corpus_heatmap, scenario_label)
@@ -140,6 +141,61 @@ def plot_removal_volume(stats: pd.DataFrame):
     return fig
 
 
+def artifact_share(stats: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
+    """Per single-corpus training scenario, how much of the training set is artifacts (mean/std over seeds, ddof=1).
+
+    vocab_share = n_removed_vocab / vocabulary_size and occurrence_share = artifact_occurrence_share.
+    The baseline vocabulary_size is the word_scores detector's in raw: word_scores is fit with Preprocessor([])
+    and min_count 0 (run_experiments.ablation_filters), so its vocabulary is every distinct training token. It is
+    constant across test sets for a seed (asserted). Scenarios missing from stats or raw are skipped.
+    """
+    sizes = raw[raw["detector_name"] == "word_scores"].groupby(["scenario", "seed"])["vocabulary_size"]
+    if (sizes.nunique() != 1).any():
+        raise ValueError("word_scores vocabulary_size differs across test sets for a seed")
+    sizes = sizes.first().rename("vocabulary_size").reset_index()
+    df = stats.merge(sizes, on=["scenario", "seed"])
+    df = df[df["scenario"].isin(SINGLE_CORPUS_SCENARIOS)].copy()
+    df["vocab_share"] = df["n_removed_vocab"] / df["vocabulary_size"]
+    df["occurrence_share"] = df["artifact_occurrence_share"]
+    columns = ["vocab_share", "occurrence_share", "n_removed_vocab", "vocabulary_size"]
+    agg = df.groupby("scenario")[columns].agg(["mean", "std"])
+    out = pd.DataFrame({"n_seeds": df.groupby("scenario").size()})
+    for column in columns:
+        out[f"{column}_mean"] = agg[(column, "mean")]
+        if column.endswith("_share"):
+            out[f"{column}_std"] = agg[(column, "std")]
+    out = out.loc[[s for s in SINGLE_CORPUS_SCENARIOS if s in out.index]].reset_index()
+    return out[["scenario", "n_seeds", "vocab_share_mean", "vocab_share_std", "occurrence_share_mean",
+                "occurrence_share_std", "n_removed_vocab_mean", "vocabulary_size_mean"]]
+
+
+def plot_artifact_share(share: pd.DataFrame):
+    """Two panels on a shared y-scale: % of the learned vocabulary and % of training token occurrences that are
+    artifacts, one bar per single-corpus training set (error bar = std over seeds)."""
+    panels = [("vocab_share", "% of learned vocabulary"), ("occurrence_share", "% of training token occurrences")]
+    top = max(share[[f"{k}_mean" for k, _ in panels]].to_numpy().max(), 1e-9)
+    x = np.arange(len(share))
+    fig, axes = plt.subplots(1, 2, figsize=(10, 5), sharey=True)
+    for ax, (key, title) in zip(axes, panels):
+        mean, std = share[f"{key}_mean"], share[f"{key}_std"].fillna(0)
+        ax.bar(x, mean, 0.5, color=SINGLE_COLOR, edgecolor="white")
+        ax.errorbar(x, mean, yerr=std, color="#333333", capsize=3, linewidth=1, linestyle="none")
+        for xi, m, sd in zip(x, mean, std):
+            ax.text(xi, m + sd + top * 0.02, f"{m:.1%}", ha="center", va="bottom", fontsize=9)
+        ax.set_xticks(x, labels=[scenario_label(s) for s in share["scenario"]])
+        ax.set_title(title, fontsize=11)
+        ax.set_xlabel("Training corpus")
+        ax.set_ylim(0, top * 1.3)
+        ax.yaxis.set_major_formatter(PercentFormatter(1.0))
+        ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
+        ax.set_axisbelow(True)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    fig.suptitle("Artifacts in each training set (mean over seeds, error bars = std)")
+    fig.tight_layout()
+    return fig
+
+
 def load_ablation(results_dir: Path):
     """Return (raw, summary, stats) DataFrames, or raise FileNotFoundError naming the missing files.
 
@@ -186,6 +242,11 @@ def main(results_dir: Path = ABLATION_DIR):
     stats_path = summary_dir / "ablation_stats_summary.csv"
     stats_summary(stats).to_csv(stats_path, index=False)
     print(f"Saved {stats_path}")
+    share = artifact_share(stats, raw)
+    _save(plot_artifact_share(share), figures_dir / "artifact_share.png")
+    share_path = summary_dir / "artifact_share.csv"
+    share.to_csv(share_path, index=False)
+    print(f"Saved {share_path}")
 
 
 if __name__ == "__main__":
