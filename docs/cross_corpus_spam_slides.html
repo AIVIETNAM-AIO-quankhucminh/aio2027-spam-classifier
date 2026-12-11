@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cross-Corpus Spam Filtering with Naive Bayes and Word Scores</title>
+
+<!-- Fonts: Instrument Serif (titles), Geist (body), Geist Mono (numbers, labels) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+
+<!-- KaTeX stylesheet: formulas are pre-rendered to KaTeX HTML below -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+
+<style>
+/* ===========================================
+   THEME: change these to restyle the deck
+   =========================================== */
+:root {
+    --paper: #f6f5f1;        /* slide background */
+    --paper-2: #ecebe5;      /* subtle panels */
+    --ink: #161616;          /* primary text */
+    --ink-2: #5b5a55;        /* secondary text */
+    --ink-3: #6f6d65;        /* tertiary text, axes */
+    --rule: #d9d7cf;         /* hairlines */
+    --accent: #d2452a;       /* false alarms / FPR / emphasis */
+    --cool: #24456e;         /* F1 ramp */
+
+    --stage-bg: #e4e2db;     /* letterbox colour around the stage */
+    --slide-bg: var(--paper);
+
+    --font-display: 'Instrument Serif', Georgia, serif;
+    --font-body: 'Geist', sans-serif;
+    --font-mono: 'Geist Mono', monospace;
+
+    --pad-x: 112px;
+    --pad-top: 88px;
+
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE: MANDATORY BASE STYLES
+   (viewport-base.css, included in full)
+   =========================================== */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--slide-bg, #fff); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--slide-bg, #fff); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+}
+
+/* ===========================================
+   BASE TYPOGRAPHY
+   =========================================== */
+body { font-family: var(--font-body); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.slide { padding: var(--pad-top) var(--pad-x) 0; font-size: 26px; line-height: 1.45; font-weight: 400; }
+.slide > .grid-bg {
+    /* faint baseline grid for atmosphere */
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(to right, rgba(22,22,22,.035) 1px, transparent 1px);
+    background-size: 112px 100%; background-position: 112px 0;
+}
+h1, h2 { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.01em; line-height: 1.02; }
+h2 { font-size: 72px; max-width: 1500px; }
+h3 { font-family: var(--font-mono); font-size: 18px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 18px; }
+em { font-style: italic; }
+.serif-em { font-family: var(--font-display); font-style: italic; font-size: 1.15em; }
+.mono { font-family: var(--font-mono); }
+.muted { color: var(--ink-2); }
+.accent { color: var(--accent); }
+.small { font-size: 21px; line-height: 1.45; }
+b, strong { font-weight: 600; }
+
+/* ===========================================
+   SLIDE CHROME: section kicker + folio
+   =========================================== */
+.kicker {
+    display: flex; gap: 18px; align-items: baseline;
+    font-family: var(--font-mono); font-size: 18px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--ink-3); margin-bottom: 26px;
+}
+.kicker .num { color: var(--accent); }
+.folio {
+    position: absolute; right: var(--pad-x); bottom: 48px;
+    font-family: var(--font-mono); font-size: 16px; color: var(--ink-3); letter-spacing: .02em;
+}
+.runner {
+    position: absolute; left: var(--pad-x); bottom: 48px;
+    font-family: var(--font-mono); font-size: 16px; color: var(--ink-3); letter-spacing: .02em;
+}
+.hair { height: 1px; background: var(--rule); border: 0; margin: 36px 0; }
+
+/* ===========================================
+   LAYOUT HELPERS (fixed stage measurements)
+   =========================================== */
+.body { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 300px; bottom: 120px; }
+.cols { display: grid; gap: 72px; height: 100%; }
+.cols-2 { grid-template-columns: 1fr 1fr; }
+.cols-3 { grid-template-columns: 1fr 1fr 1fr; gap: 56px; }
+.cols-wide-left { grid-template-columns: 1.55fr 1fr; }
+.cols-wide-right { grid-template-columns: 1fr 1.5fr; }
+.stack > * + * { margin-top: 22px; }
+ul.lean { list-style: none; }
+ul.lean li { position: relative; padding-left: 30px; }
+ul.lean li + li { margin-top: 16px; }
+ul.lean li::before { content: ""; position: absolute; left: 0; top: .68em; width: 14px; height: 1.5px; background: var(--ink); }
+ol.lean { list-style: none; counter-reset: n; }
+ol.lean li { counter-increment: n; position: relative; padding-left: 52px; }
+ol.lean li + li { margin-top: 14px; }
+ol.lean li::before { content: counter(n, decimal-leading-zero); position: absolute; left: 0; top: .15em; font-family: var(--font-mono); font-size: .72em; color: var(--accent); }
+
+/* Bordered column with a top rule */
+.col-rule { border-top: 1.5px solid var(--ink); padding-top: 22px; }
+
+/* Big statement numbers */
+.big { font-family: var(--font-display); font-size: 148px; line-height: .9; letter-spacing: -0.02em; }
+.big-label { font-family: var(--font-mono); font-size: 18px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin-top: 14px; }
+
+/* Verdict tags */
+.tag {
+    display: inline-block; font-family: var(--font-mono); font-size: 17px; letter-spacing: .1em; text-transform: uppercase;
+    padding: 6px 12px 5px; border: 1.5px solid currentColor; border-radius: 2px; vertical-align: middle;
+}
+.tag.yes { color: var(--ink); background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.tag.part { color: var(--accent); }
+
+/* Callout with accent bar */
+.callout { border-left: 3px solid var(--accent); padding: 4px 0 4px 26px; }
+
+/* ===========================================
+   TABLES
+   =========================================== */
+table.t { border-collapse: collapse; width: 100%; font-size: 22px; }
+table.t th {
+    font-family: var(--font-mono); font-weight: 500; font-size: 16px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--ink-2); text-align: left; padding: 0 16px 14px 0; border-bottom: 1.5px solid var(--ink); vertical-align: bottom;
+}
+table.t td { padding: 15px 16px 15px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.t td.n, table.t th.n { white-space: nowrap; text-align: right; font-family: var(--font-mono); font-size: 21px; font-variant-numeric: tabular-nums; }
+table.t th.n { font-size: 16px; }
+table.t tr.total td { border-top: 1.5px solid var(--ink); border-bottom: 0; font-weight: 600; }
+table.t .sd { color: var(--ink-3); font-size: .82em; }
+
+/* ===========================================
+   CHARTS: heatmap, bars, dot plots
+   =========================================== */
+.hm { display: grid; grid-template-columns: 210px repeat(3, 196px); grid-auto-rows: auto; gap: 4px; }
+.hm .hdr { font-family: var(--font-mono); font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 0 0 6px 12px; align-self: end; }
+.hm .rl { font-family: var(--font-mono); font-size: 17px; color: var(--ink); align-self: center; padding-right: 14px; text-align: right; }
+.hm .c {
+    height: 72px; display: flex; flex-direction: column; justify-content: center; padding-left: 18px;
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums; position: relative;
+}
+.hm .c .v { font-size: 27px; font-weight: 500; line-height: 1; }
+.hm .c .s { font-size: 14px; opacity: .8; margin-top: 5px; }
+.hm .c.diag::after { content: ""; position: absolute; inset: 5px; border: 1.5px dashed rgba(22,22,22,.45); pointer-events: none; }
+.hm .c.dark { color: #fff; }
+.hm .c.dark.diag::after { border-color: rgba(255,255,255,.6); }
+.hm-title { font-family: var(--font-mono); font-size: 17px; letter-spacing: .1em; text-transform: uppercase; margin: 0 0 12px 214px; }
+.axis-note { font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); letter-spacing: .06em; }
+
+.legend { display: flex; gap: 28px; align-items: center; font-family: var(--font-mono); font-size: 16px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 18px; height: 18px; margin-right: 9px; vertical-align: -3px; }
+
+svg text { font-family: var(--font-mono); }
+
+/* ===========================================
+   PIPELINE (method slide)
+   =========================================== */
+.pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; position: relative; }
+.pipe .step { padding: 26px 28px 0 0; border-top: 1.5px solid var(--ink); position: relative; }
+.pipe .step::before { content: ""; position: absolute; top: -7px; left: 0; width: 12px; height: 12px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 50%; }
+.pipe .step:last-child::before { background: var(--accent); border-color: var(--accent); }
+.pipe .step .n { font-family: var(--font-mono); font-size: 16px; color: var(--accent); letter-spacing: .1em; }
+.pipe .step .h { font-family: var(--font-display); font-size: 44px; line-height: 1.05; margin: 6px 0 14px; }
+.pipe .step p { font-size: 21px; color: var(--ink-2); line-height: 1.45; }
+
+/* Equation block */
+.eq {
+    background: var(--paper-2); padding: 18px 26px; border-left: 3px solid var(--ink); margin: 18px 0 20px;
+    font-size: 25px; color: var(--ink);
+}
+.eq .katex-display { margin: 16px 0; text-align: left; }
+.eq .katex-display > .katex { text-align: left; }
+.math-inline .katex { font-size: 1.05em; }
+
+/* ===========================================
+   TITLE SLIDE
+   =========================================== */
+.title-slide h1 { font-size: 132px; line-height: .96; max-width: 1350px; margin-top: 150px; }
+.title-slide h1 em { color: var(--accent); }
+.title-slide .authors { position: absolute; left: var(--pad-x); bottom: 140px; font-size: 26px; }
+.title-slide .authors .team { font-family: var(--font-mono); font-size: 18px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 10px; }
+.title-slide .side {
+    position: absolute; right: var(--pad-x); bottom: 140px; width: 440px; border-top: 1.5px solid var(--ink); padding-top: 22px;
+}
+.title-slide .side .row { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-mono); font-size: 18px; color: var(--ink-2); }
+.title-slide .side .row + .row { margin-top: 12px; }
+.title-slide .side .row b { font-size: 32px; font-weight: 500; color: var(--ink); }
+.title-slide .side .row b.accent { color: var(--accent); }
+
+/* ===========================================
+   ANIMATION: staggered reveal on slide entry
+   =========================================== */
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s var(--ease), transform .7s var(--ease); }
+.slide.visible .reveal { opacity: 1; transform: none; }
+.slide.visible .reveal.d1 { transition-delay: .08s; }
+.slide.visible .reveal.d2 { transition-delay: .16s; }
+.slide.visible .reveal.d3 { transition-delay: .24s; }
+.slide.visible .reveal.d4 { transition-delay: .32s; }
+.slide.visible .reveal.d5 { transition-delay: .40s; }
+/* Heatmap cells and bars fade in sequentially */
+.slide .hm .c { opacity: 0; transition: opacity .5s ease; }
+.slide.visible .hm .c { opacity: 1; }
+.slide .grow { transform-origin: left center; transform: scaleX(0); transition: transform .9s var(--ease); }
+.slide.visible .grow { transform: scaleX(1); }
+
+/* ===========================================
+   POOLED CHART (slide 14): one row per held-out
+   corpus; verdict | F1 bars | FPR bars
+   =========================================== */
+.pool-head, .pool-row { display: grid; grid-template-columns: 520px 1fr 1fr; column-gap: 64px; }
+.pool-head h3 { margin: 0 0 6px; }
+.pool-row { border-top: 1.5px solid var(--ink); padding: 16px 0 14px; }
+.pool-row .who { font-family: var(--font-mono); font-size: 16px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.pool-row .name { font-family: var(--font-display); font-size: 40px; line-height: 1.05; margin: 2px 0 8px; }
+.pool-row .verdict { font-size: 21px; line-height: 1.4; }
+.bars .bar { display: grid; grid-template-columns: 160px 1fr; align-items: center; height: 38px; }
+.bars .lab { font-family: var(--font-mono); font-size: 16px; color: var(--ink-2); }
+.bars .lab.pool { color: var(--accent); }
+.bars .track { position: relative; height: 26px; }
+.bars .fill { height: 100%; background: #b3b0a6; }
+.bars .fill.pool { background: var(--accent); }
+.bars .val { position: absolute; top: 1px; font-family: var(--font-mono); font-size: 18px; color: var(--ink); padding-left: 10px; }
+.bars .val.pool { color: var(--accent); font-weight: 500; }
+
+/* ===========================================
+   DECK CHROME (outside slide design): progress
+   =========================================== */
+.progress { position: fixed; left: 0; bottom: 0; height: 3px; background: var(--accent); z-index: 1000; transition: width .4s var(--ease); }
+
+/* ===========================================
+   INLINE EDITING (hover top-left or press E)
+   =========================================== */
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle {
+    position: fixed; top: 18px; left: 18px; z-index: 10001; opacity: 0; pointer-events: none; transition: opacity .3s ease;
+    font: 500 13px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; padding: 9px 14px;
+    background: var(--ink); color: var(--paper); border: 0; border-radius: 2px; cursor: pointer;
+}
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+.edit-toggle.active { background: var(--accent); }
+body.editing [contenteditable="true"] { outline: 1px dashed rgba(210,69,42,.5); outline-offset: 4px; }
+</style>
+</head>
+<body>
+<div class="edit-hotzone" aria-hidden="true"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)">Edit</button>
+
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- ======================================================
+     01 · TITLE
+     ====================================================== -->
+<section class="slide title-slide" data-title="Title">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span>AI VIET NAM</span><span>·</span><span>AI Conquer 2026</span></div>
+    <h1 class="reveal d1">Cross-corpus spam filtering with Naive Bayes and <em>word scores</em></h1>
+    <div class="authors reveal d3">
+        <div class="team">The Neubies</div>
+        Tran Ngoc Minh &nbsp;·&nbsp; Khuc Minh Quan &nbsp;·&nbsp; Vu Hoang Bao Ngoc
+    </div>
+    <div class="side reveal d4">
+        <div class="row"><span>F1 within a corpus</span><b>0.95–0.98</b></div>
+        <div class="row"><span>F1 on an unseen corpus</span><b class="accent">0.48–0.77</b></div>
+        <div class="row"><span>Worst false-alarm rate</span><b class="accent">0.81</b></div>
+    </div>
+</section>
+
+<!-- ======================================================
+     02 · MOTIVATION
+     ====================================================== -->
+<section class="slide" data-title="Motivation">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">II</span><span>Introduction</span></div>
+    <h2 class="reveal d1">Spam filters are benchmarked on the corpus they learned from. Real mailboxes are not.</h2>
+    <div class="body" style="top:420px">
+        <div class="cols cols-3">
+            <div class="col-rule reveal d2">
+                <h3>How filters are tested</h3>
+                <p>Naive Bayes is simple, fast and accurate on standard benchmarks. Those benchmarks train and test on random splits of <em>one</em> corpus, so test emails share the senders, topics and formats of the training emails.</p>
+            </div>
+            <div class="col-rule reveal d3">
+                <h3>How filters are used</h3>
+                <p>A deployed filter receives email from sources it never saw. If accuracy depends on the training corpus, a near-perfect benchmark score says little about behaviour in practice.</p>
+            </div>
+            <div class="col-rule reveal d4">
+                <h3>Errors are not equal</h3>
+                <p>A legitimate email lost to the spam folder usually matters more to a user than a missed spam. We therefore track the <b class="accent">false-alarm rate (FPR)</b> alongside F1.</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     03 · RELATED WORK
+     ====================================================== -->
+<section class="slide" data-title="Related work">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">III</span><span>Related work</span></div>
+    <h2 class="reveal d1">The prior cross-corpus study tested only discriminative models</h2>
+    <div class="body" style="top:340px">
+        <div class="cols cols-3">
+            <div class="col-rule reveal d2 stack small">
+                <h3>Within one corpus</h3>
+                <p><b>Androutsopoulos et al. (2000)</b>: Ling-Spam; Naive Bayes separates spam from a linguistics list with high precision.</p>
+                <p><b>Metsis et al. (2006)</b>: Enron-Spam from six employees' mailboxes; compares Naive Bayes variants.</p>
+                <p><b>Graham (2002)</b>: score each word by relative frequency in spam vs legitimate mail; combine the scores.</p>
+                <p class="muted">All assume training and test emails come from the same source.</p>
+            </div>
+            <div class="col-rule reveal d3 stack small">
+                <h3>Across corpora</h3>
+                <p><b>Bhuiyan &amp; Bhuiyan (2026)</b>: six corpora, logistic regression and linear SVC on TF-IDF; spam and phishing as one positive class (Kaggle compilation).</p>
+                <p>Trained on Enron, tested on SpamAssassin: recall <span class="mono">0.992–0.994</span> but FPR <span class="mono accent">0.62–0.67</span>.</p>
+                <p>Source corpus predictable with <span class="mono">97–98%</span> accuracy; corpus names and year tokens rank among the top features (shortcut learning).</p>
+                <p>Pooling the other five corpora (LOCO) beat the best single-corpus model.</p>
+            </div>
+            <div class="col-rule reveal d4 stack small">
+                <h3>This study</h3>
+                <p>Both prior models are discriminative: they learn weights that directly separate spam from legitimate email. Is the problem in the corpora, or in this type of model? We test a <b>generative</b> model (Naive Bayes) and a simple <b>word-averaging</b> filter. If they degrade on the same train-test pairs, the failure depends more on the corpora than on the model type.</p>
+                <p>We test every direction across three of the same corpora (different releases), focusing on false alarms.</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     04 · RESEARCH QUESTIONS
+     ====================================================== -->
+<section class="slide" data-title="Research questions">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">II</span><span>Research questions</span></div>
+    <h2 class="reveal d1">Two questions, two hypotheses</h2>
+    <div class="body" style="top:300px">
+        <table class="t reveal d2" style="font-size:25px">
+            <thead><tr><th style="width:110px"></th><th style="width:720px">Question</th><th>Hypothesis</th></tr></thead>
+            <tbody>
+                <tr><td class="mono accent">RQ1</td><td>How much does performance drop when a model is trained on one corpus and tested on another?</td><td><b>H1</b>: single-corpus models degrade on an unseen corpus.</td></tr>
+                <tr><td class="mono accent">RQ2</td><td>Does training on several corpora pooled together work better than training on one?</td><td><b>H2</b>: pooled training gives higher F1 and lower FPR than single-corpus models.</td></tr>
+            </tbody>
+        </table>
+        <div class="cols cols-2 reveal d3" style="height:auto; margin-top:64px">
+            <div class="col-rule small">
+                <h3>Contribution 1</h3>
+                A train-test matrix over three corpora in every direction, for two models and five seeds. Both lose a large share of F1 on an unseen corpus (drops of <span class="mono">0.19–0.51</span>), mainly through false alarms, and fail in the same directions.
+            </div>
+            <div class="col-rule small">
+                <h3>Contribution 2</h3>
+                A test of pooled training on two corpora. The pooled model is never worse than the average single-corpus model but does not reliably beat the better one on the corpus left out.
+            </div>
+        </div>
+        <p class="small muted reveal d4" style="margin-top:28px">Under RQ1 we also compare the two models' drops descriptively, without a hypothesis.</p>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     05 · PIPELINE
+     ====================================================== -->
+<section class="slide" data-title="Pipeline">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">IV</span><span>Method</span></div>
+    <h2 class="reveal d1">One tokenizer, two models, every train–test direction</h2>
+    <div class="body" style="top:380px">
+        <div class="pipe reveal d2">
+            <div class="step"><div class="n">01</div><div class="h">Data</div><p>Enron-Spam, SpamAssassin, Ling-Spam. Body text only, exact duplicates removed. 80/20 stratified split per corpus, 5 seeds.</p></div>
+            <div class="step"><div class="n">02</div><div class="h">Tokenize</div><p>Lowercase; ASCII letter/digit tokens; <span class="mono">don't</span> stays one token; digit-only tokens (incl. single digits) → <span class="mono">&lt;num&gt;</span>; other tokens &lt; 2 chars dropped. No stopword or rare-word removal.</p></div>
+            <div class="step"><div class="n">03</div><div class="h">Train</div><p>Count each word per class on the training split of one or two corpora: 6 scenarios.</p></div>
+            <div class="step"><div class="n">04</div><div class="h">Predict</div><p>Naive Bayes and the word-score filter label each test email. Seen corpus: its 20% test split. Unseen corpus: all of it.</p></div>
+            <div class="step"><div class="n">05</div><div class="h">Evaluate</div><p>F1, FPR, precision, recall. H1: same vs other corpus. H2: pooled vs single, on the corpus left out.</p></div>
+        </div>
+        <div class="callout small reveal d4" style="margin-top:80px; max-width:1300px">
+            Sanity baseline: a filter that marks every email legitimate scores F1 0 and FPR 0 everywhere, yet reaches 84% accuracy on Ling-Spam, which is why we do not report accuracy.
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     06 · MODELS
+     ====================================================== -->
+<section class="slide" data-title="Models">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">IV</span><span>Models</span></div>
+    <h2 class="reveal d1">Same word counts, combined two different ways</h2>
+    <p class="small muted reveal d1" style="margin-top:18px; max-width:1500px"><span class="mono">s(w)</span>, <span class="mono">h(w)</span>: occurrences of word <i>w</i> in training spam / legitimate email. <span class="mono">S</span>, <span class="mono">H</span>: total word occurrences per class. <span class="mono">V</span>: distinct training words.</p>
+    <div class="body" style="top:390px">
+        <div class="cols cols-3" style="grid-template-columns: 1fr 1fr 0.8fr">
+            <div class="reveal d2">
+                <h3>Multinomial Naive Bayes</h3>
+<div class="eq">
+<div class="math"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>log-odds</mtext><mo>=</mo><mi>log</mi><mo>⁡</mo><mfrac><mrow><mi>P</mi><mo stretchy="false">(</mo><mtext>spam</mtext><mo stretchy="false">)</mo></mrow><mrow><mi>P</mi><mo stretchy="false">(</mo><mtext>ham</mtext><mo stretchy="false">)</mo></mrow></mfrac><mo>+</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><mi>log</mi><mo>⁡</mo><mfrac><mrow><mi>P</mi><mo stretchy="false">(</mo><msub><mi>w</mi><mi>i</mi></msub><mo>∣</mo><mtext>spam</mtext><mo stretchy="false">)</mo></mrow><mrow><mi>P</mi><mo stretchy="false">(</mo><msub><mi>w</mi><mi>i</mi></msub><mo>∣</mo><mtext>ham</mtext><mo stretchy="false">)</mo></mrow></mfrac></mrow><annotation encoding="application/x-tex">\text{log-odds} = \log\frac{P(\text{spam})}{P(\text{ham})} + \sum_{i=1}^{n}\log\frac{P(w_i \mid \text{spam})}{P(w_i \mid \text{ham})}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord text"><span class="mord">log-odds</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.363em;vertical-align:-0.936em;"></span><span class="mop">lo<span style="margin-right:0.01389em;">g</span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.427em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord text"><span class="mord">ham</span></span><span class="mclose">)</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord text"><span class="mord">spam</span></span><span class="mclose">)</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.936em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:2.9291em;vertical-align:-1.2777em;"></span><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.6514em;"><span style="top:-1.8723em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mrel mtight">=</span><span class="mord mtight">1</span></span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∑</span></span></span><span style="top:-4.3em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">n</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.2777em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">lo<span style="margin-right:0.01389em;">g</span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.427em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord text"><span class="mord">ham</span></span><span class="mclose">)</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord text"><span class="mord">spam</span></span><span class="mclose">)</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.936em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></div>
+<div class="math"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>P</mi><mo stretchy="false">(</mo><mi>w</mi><mo>∣</mo><mtext>spam</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mi>s</mi><mo stretchy="false">(</mo><mi>w</mi><mo stretchy="false">)</mo><mo>+</mo><mn>1</mn></mrow><mrow><mi>S</mi><mo>+</mo><mi>V</mi></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><mi>P</mi><mo stretchy="false">(</mo><mi>w</mi><mo>∣</mo><mtext>ham</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mi>h</mi><mo stretchy="false">(</mo><mi>w</mi><mo stretchy="false">)</mo><mo>+</mo><mn>1</mn></mrow><mrow><mi>H</mi><mo>+</mo><mi>V</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">P(w \mid \text{spam}) = \frac{s(w)+1}{S+V}, \qquad P(w \mid \text{ham}) = \frac{h(w)+1}{H+V}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text"><span class="mord">spam</span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.1963em;vertical-align:-0.7693em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.427em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.05764em;">S</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathnormal" style="margin-right:0.22222em;">V</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">s</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.7693em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:2em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text"><span class="mord">ham</span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.1963em;vertical-align:-0.7693em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.427em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.08125em;">H</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathnormal" style="margin-right:0.22222em;">V</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">h</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.7693em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></div>
+</div>
+                <p class="small">Add-one smoothing. Sums evidence over <b>every occurrence</b> and includes the <b>class prior</b>. Spam if log-odds &gt; 0. Unseen words skipped.</p>
+            </div>
+            <div class="reveal d3">
+                <h3>Word-score filter · Graham (2002)</h3>
+<div class="eq">
+<div class="math"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">score</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>w</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mi>s</mi><mo stretchy="false">(</mo><mi>w</mi><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mi>S</mi></mrow><mrow><mi>s</mi><mo stretchy="false">(</mo><mi>w</mi><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mi>S</mi><mo>+</mo><mi>h</mi><mo stretchy="false">(</mo><mi>w</mi><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mi>H</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">\operatorname{score}(w) = \frac{s(w)/S}{s(w)/S + h(w)/H}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop"><span class="mord mathrm">score</span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.363em;vertical-align:-0.936em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.427em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">s</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mclose">)</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.05764em;">S</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathnormal">h</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mclose">)</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.08125em;">H</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal">s</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mclose">)</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.05764em;">S</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.936em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></div>
+<div class="math"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">score</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mi mathvariant="normal">∣</mi><msub><mi>W</mi><mi>x</mi></msub><mi mathvariant="normal">∣</mi></mrow></mfrac><munder><mo>∑</mo><mrow><mi>w</mi><mo>∈</mo><msub><mi>W</mi><mi>x</mi></msub></mrow></munder><mi mathvariant="normal">score</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>w</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\operatorname{score}(x) = \frac{1}{|W_x|}\sum_{w \in W_x}\operatorname{score}(w)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop"><span class="mord mathrm">score</span></span><span class="mopen">(</span><span class="mord mathnormal">x</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.7159em;vertical-align:-1.3944em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">∣</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">W</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">x</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord">∣</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.936em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.05em;"><span style="top:-1.8557em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.02691em;">w</span><span class="mrel mtight">∈</span><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">W</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1645em;"><span style="top:-2.357em;margin-left:-0.1389em;margin-right:0.0714em;"><span class="pstrut" style="height:2.5em;"></span><span class="sizing reset-size3 size1 mtight"><span class="mord mathnormal mtight">x</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.143em;"><span></span></span></span></span></span></span></span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∑</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.3944em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop"><span class="mord mathrm">score</span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.02691em;">w</span><span class="mclose">)</span></span></span></span></span></div>
+</div>
+                <p class="small"><span class="math-inline"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>W</mi><mi>x</mi></msub></mrow><annotation encoding="application/x-tex">W_x</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">W</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">x</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span></span> = distinct known words of email <i>x</i>. Score is 0.5 for a word equally common in both classes. Each word counts <b>once</b>; <b>no class prior</b>. Spam if score &gt; 0.5; no known words → score 0, legitimate.</p>
+            </div>
+            <div class="col-rule reveal d4 small" style="align-self:start; margin-top:44px">
+                <h3>Why these two</h3>
+                <p>If both fail in the same places, the failure more likely lies in the <b>word statistics</b> learned from each corpus than in how one model combines them.</p>
+                <p class="muted" style="margin-top:16px">Naive Bayes is linear in log space, so the contrast with prior work is generative vs discriminative, not linear vs non-linear.</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     07 · DATA
+     ====================================================== -->
+<section class="slide" data-title="Data">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">V</span><span>Data</span></div>
+    <h2 class="reveal d1">Three corpora, three communities of legitimate email</h2>
+    <div class="body" style="top:320px">
+        <table class="t reveal d2">
+            <thead><tr><th>Corpus</th><th class="n">Raw</th><th class="n">After cleaning</th><th class="n">Spam</th><th class="n">Legit</th><th class="n">% spam</th><th style="padding-left:40px">Legitimate emails come from</th></tr></thead>
+            <tbody>
+                <tr><td>Enron-Spam <span class="muted small">(Metsis et al., 2006)</span></td><td class="n">33,716</td><td class="n">29,781</td><td class="n">13,987</td><td class="n">15,794</td><td class="n">47.0%</td><td style="padding-left:40px">Business email of six Enron employees</td></tr>
+                <tr><td>SpamAssassin <span class="muted small">(Apache)</span></td><td class="n">10,749</td><td class="n">6,098</td><td class="n">1,776</td><td class="n">4,322</td><td class="n">29.1%</td><td style="padding-left:40px">Donated personal mail and public mailing lists</td></tr>
+                <tr><td>Ling-Spam <span class="muted small">(Androutsopoulos et al., 2000)</span></td><td class="n">2,893</td><td class="n">2,859</td><td class="n">458</td><td class="n">2,401</td><td class="n">16.0%</td><td style="padding-left:40px">A linguistics mailing list</td></tr>
+            </tbody>
+        </table>
+        <div class="cols cols-3 reveal d3" style="height:auto; margin-top:56px">
+            <div class="col-rule small"><h3>Cleaning</h3>Subject lines removed (SpamAssassin release has none), so all runs use body text only. Exact duplicate bodies removed within each corpus; SpamAssassin loses 43%.</div>
+            <div class="col-rule small"><h3>Format differences</h3>Enron-Spam and Ling-Spam releases are pre-lowercased with punctuation spaced out; SpamAssassin keeps its original text.</div>
+            <div class="col-rule small"><h3>Caveats</h3>All collected in the early 2000s or before. No cross-corpus de-duplication, although Enron-Spam took some spam from SpamAssassin.</div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     08 · SCENARIOS
+     ====================================================== -->
+<section class="slide" data-title="Scenarios">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">V</span><span>Experimental design</span></div>
+    <h2 class="reveal d1">Six training scenarios, each tested on all three corpora</h2>
+    <div class="body" style="top:320px">
+        <div class="cols cols-wide-left">
+            <div class="reveal d2">
+                <table class="t">
+                    <thead><tr><th>Type</th><th>Trained on</th><th class="n">Emails</th><th class="n">% spam</th><th style="padding-left:36px">Unseen corpus</th></tr></thead>
+                    <tbody>
+                        <tr><td class="mono">Single</td><td>Enron-Spam</td><td class="n">23,825</td><td class="n">47.0%</td><td style="padding-left:36px">SpamAssassin, Ling-Spam</td></tr>
+                        <tr><td class="mono">Single</td><td>SpamAssassin</td><td class="n">4,879</td><td class="n">29.1%</td><td style="padding-left:36px">Enron-Spam, Ling-Spam</td></tr>
+                        <tr><td class="mono">Single</td><td>Ling-Spam</td><td class="n">2,287</td><td class="n">16.0%</td><td style="padding-left:36px">Enron-Spam, SpamAssassin</td></tr>
+                        <tr><td class="mono accent">LOCO</td><td>Enron-Spam + SpamAssassin</td><td class="n">28,704</td><td class="n">43.9%</td><td style="padding-left:36px">Ling-Spam</td></tr>
+                        <tr><td class="mono accent">LOCO</td><td>Enron-Spam + Ling-Spam</td><td class="n">26,112</td><td class="n">44.3%</td><td style="padding-left:36px">SpamAssassin</td></tr>
+                        <tr><td class="mono accent">LOCO</td><td>SpamAssassin + Ling-Spam</td><td class="n">7,166</td><td class="n">24.9%</td><td style="padding-left:36px">Enron-Spam</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="stack small reveal d3">
+                <div class="col-rule"><h3>Leave-one-corpus-out</h3>LOCO = train on two corpora pooled, test on the third. Pools concatenate training splits with no reweighting, so Enron-Spam is <b>83%</b> and <b>91%</b> of the two pools that contain it.</div>
+                <div class="col-rule"><h3>Test sets</h3>Seen corpus → its held-out 20%. Unseen corpus → tested in full. Three results per scenario, model and seed.</div>
+                <div class="col-rule"><h3>Fixed</h3>Tokenizer, add-one smoothing, thresholds 0 and 0.5, no tuning, one 80/20 split per corpus and seed.</div>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     09 · HOW WE JUDGE
+     ====================================================== -->
+<section class="slide" data-title="Evaluation">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">V</span><span>Metrics and verdict rules</span></div>
+    <h2 class="reveal d1">F1 and false-alarm rate, judged against a 0.02 noise floor</h2>
+    <div class="body" style="top:340px">
+        <div class="cols cols-3">
+            <div class="col-rule reveal d2 small stack">
+                <h3>Metrics · spam = positive</h3>
+                <p><b>F1</b>: balance of precision and recall, so it reflects both caught spam and wrongly flagged mail.</p>
+                <p><b class="accent">False-positive rate (FPR)</b>: share of legitimate email marked as spam. Usually costlier to users than a missed spam, and unaffected by each corpus's spam share (16–47%).</p>
+                <p><b>Precision and recall</b> are reported to explain where F1 changes come from.</p>
+                <p class="muted">No accuracy: marking everything legitimate already scores 84% on Ling-Spam.</p>
+            </div>
+            <div class="col-rule reveal d3 small stack">
+                <h3>Verdict rules</h3>
+                <p><b>H1 supported</b> if cross-corpus F1 is lower and FPR higher than within-corpus by &gt; 0.02, in every single-corpus direction, for both models.</p>
+                <p><b>H2 supported</b> if LOCO beats the <i>better</i> single-corpus model by &gt; 0.02 on F1 and FPR on every unseen corpus; <b>partly</b> if it beats only the average, or the better one only sometimes.</p>
+                <p class="muted">Verdict rules were written after the results were known.</p>
+            </div>
+            <div class="col-rule reveal d4 small stack">
+                <h3>Noise floor</h3>
+                <div class="big" style="font-size:120px">±0.02</div>
+                <p>Changing only the random 80/20 split moves model differences by about 0.01 typically and at most about 0.03 (std over 5 seeds). A rule of thumb, not a significance test.</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     10 · WITHIN-CORPUS RESULTS
+     ====================================================== -->
+<section class="slide" data-title="Within-corpus">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.1</span><span>Within-corpus performance</span></div>
+    <h2 class="reveal d1">On their own corpus, both models are near-perfect</h2>
+    <div class="body" style="top:320px">
+        <div>
+            <div class="reveal d2">
+                <table class="t" style="font-size:22px">
+                    <thead><tr><th>Corpus</th><th class="n">NB F1</th><th class="n">WS F1</th><th class="n">NB FPR</th><th class="n">WS FPR</th><th class="n">NB precision / recall</th><th class="n">WS precision / recall</th></tr></thead>
+                    <tbody>
+                        <tr><td>Enron-Spam</td><td class="n">0.983 <span class="sd">±0.002</span></td><td class="n">0.984 <span class="sd">±0.002</span></td><td class="n">0.012 <span class="sd">±0.002</span></td><td class="n">0.017 <span class="sd">±0.002</span></td><td class="n">0.986 / 0.981</td><td class="n">0.981 / 0.986</td></tr>
+                        <tr><td>SpamAssassin</td><td class="n">0.959 <span class="sd">±0.003</span></td><td class="n">0.962 <span class="sd">±0.010</span></td><td class="n">0.009 <span class="sd">±0.003</span></td><td class="n">0.004 <span class="sd">±0.002</span></td><td class="n">0.976 / 0.943</td><td class="n">0.989 / 0.937</td></tr>
+                        <tr><td>Ling-Spam</td><td class="n">0.968 <span class="sd">±0.017</span></td><td class="n">0.952 <span class="sd">±0.016</span></td><td class="n">0.009 <span class="sd">±0.006</span></td><td class="n">0.016 <span class="sd">±0.004</span></td><td class="n">0.954 / 0.983</td><td class="n">0.923 / 0.983</td></tr>
+                    </tbody>
+                </table>
+                <p class="small muted" style="margin-top:22px">Held-out 20% of the training corpus, mean ± std over 5 seeds. NB = Naive Bayes, WS = word-score filter.</p>
+            </div>
+            <div class="reveal d3" style="display:grid; grid-template-columns: 720px 1fr; gap:72px; align-items:end; margin-top:64px">
+                <div><div class="big">0.95<span class="muted">–</span>0.98</div><div class="big-label">F1 range, both models</div></div>
+                <p class="small" style="padding-bottom:8px">FPR at most <b class="mono">0.017</b>. Neither model is consistently better: NB − WS F1 ranges from −0.003 to +0.016, and FPR from −0.007 to +0.005, all within the noise floor.</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     11 · H1: FPR HEATMAPS
+     ====================================================== -->
+<section class="slide" data-title="H1 · FPR">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.2</span><span>H1 · Single-corpus training on an unseen corpus</span></div>
+    <h2 class="reveal d1">Off the diagonal, false alarms outnumber misses in 5 of 6 directions</h2>
+    <div class="body" style="top:280px">
+        <div class="cols" style="grid-template-columns: 1000px 1fr; gap:80px">
+            <div class="reveal d2">
+                <div class="hm-title accent">FPR · Naive Bayes</div>
+                <div class="hm" data-hm="nb" data-metric="fpr"></div>
+                <div class="hm-title accent" style="margin-top:20px">FPR · Word-score filter</div>
+                <div class="hm" data-hm="ws" data-metric="fpr"></div>
+            </div>
+            <div class="stack small reveal d3" style="padding-top:36px">
+                <p class="axis-note">ROWS = TRAINED ON &nbsp;·&nbsp; COLUMNS = TESTED ON<br>DASHED = SAME CORPUS (HELD-OUT 20%)</p>
+                <div class="callout">
+                    <div class="big accent" style="font-size:112px">80%</div>
+                    <p style="margin-top:10px">of SpamAssassin's legitimate emails are flagged by Enron-trained models (FPR 0.802 and 0.813; 3,466 of 4,322 for NB in seed 1), while recall stays at 0.993–0.996.</p>
+                </div>
+                <p><b>Swapping train and test changes the drop.</b> SpamAssassin-trained models transfer best (FPR 0.05–0.13); Enron- and Ling-trained models transfer worst (FPR 0.31–0.81).</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     12 · H1: F1 HEATMAPS
+     ====================================================== -->
+<section class="slide" data-title="H1 · F1">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.2</span><span>H1 · Single-corpus training on an unseen corpus</span></div>
+    <h2 class="reveal d1">F1 falls from 0.95–0.98 to 0.48–0.77 in every direction</h2>
+    <div class="body" style="top:280px">
+        <div class="cols" style="grid-template-columns: 1000px 1fr; gap:80px">
+            <div class="reveal d2">
+                <div class="hm-title" style="color:var(--cool)">F1 · Naive Bayes</div>
+                <div class="hm" data-hm="nb" data-metric="f1"></div>
+                <div class="hm-title" style="color:var(--cool); margin-top:20px">F1 · Word-score filter</div>
+                <div class="hm" data-hm="ws" data-metric="f1"></div>
+            </div>
+            <div class="stack small reveal d3" style="padding-top:36px">
+                <p class="axis-note">MEAN ± STD OVER 5 SEEDS · F1 STD ≤ 0.019</p>
+                <p><span class="tag yes">H1 supported</span></p>
+                <p>Every one of the six source–target directions drops by far more than the noise floor, for both models.</p>
+                <p>Enron → SpamAssassin collapses to F1 ≈ 0.50 because precision is only 0.33–0.34.</p>
+                <p><b>One direction fails the other way.</b> SpamAssassin-trained models on Enron-Spam flag few legitimate emails but miss spam: recall 0.63 (NB) and 0.56 (WS).</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     13 · MODEL COMPARISON
+     ====================================================== -->
+<section class="slide" data-title="Model comparison">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.2</span><span>Model comparison</span></div>
+    <h2 class="reveal d1">Two different ways of combining word evidence fail alike</h2>
+    <div class="body" style="top:310px">
+        <div class="cols" style="grid-template-columns: 1120px 1fr; gap:80px">
+            <div class="reveal d2">
+                <div class="legend" style="margin-bottom:22px">
+                    <span><i style="background:var(--ink)"></i>Naive Bayes</span>
+                    <span><i style="background:var(--ink-3)"></i>Word-score filter</span>
+                    <span style="margin-left:auto">F1 DROP = WITHIN-CORPUS F1 − CROSS-CORPUS F1</span>
+                </div>
+                <div id="dropChart"></div>
+            </div>
+            <div class="stack small reveal d3">
+                <div class="col-rule">
+                    <div style="display:flex; gap:56px">
+                        <div><div class="big" style="font-size:104px">0.351</div><div class="big-label">NB mean drop</div></div>
+                        <div><div class="big muted" style="font-size:104px">0.369</div><div class="big-label">WS mean drop</div></div>
+                    </div>
+                </div>
+                <p>Beyond the noise floor, the word-score filter drops more in three directions, Naive Bayes in one; two are ties.</p>
+                <p>One model averages per-word scores without a prior; the other sums log evidence with one. Both fail in the same directions by similar amounts. This similar degradation in two different algorithms supports the view that the failure comes from how <b>spam-signal words</b> are distributed in each training corpus.</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     14 · H2: POOLED DOT PLOTS
+     ====================================================== -->
+<section class="slide" data-title="H2 · Pooled">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.3</span><span>H2 · Pooled training</span></div>
+    <h2 class="reveal d1">Pooling <em>clearly</em> beats the best single corpus only once</h2>
+    <div class="body" style="top:300px">
+        <div class="legend reveal d2" style="margin-bottom:10px">
+            <span><i style="background:#b3b0a6"></i>Trained on one corpus</span>
+            <span><i style="background:var(--accent)"></i>Trained on both pooled (LOCO)</span>
+            <span style="margin-left:auto">NAIVE BAYES · TESTED ON THE CORPUS LEFT OUT · MEAN OVER 5 SEEDS</span>
+        </div>
+        <div class="pool-head reveal d2"><div></div><h3>F1 <span class="muted">· higher is better</span></h3><h3>FPR <span class="muted">· lower is better</span></h3></div>
+        <div id="poolChart" class="reveal d3"></div>
+        <p class="small muted reveal d4" style="margin-top:14px">The word-score filter shows the same pattern on Ling-Spam and Enron-Spam; on SpamAssassin, pooling raises its FPR above Ling-only (0.743 vs 0.684). Both models' exact differences are on the next slide.</p>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     15 · H2: VERDICT
+     ====================================================== -->
+<section class="slide" data-title="H2 · Verdict">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.3</span><span>H2 · Pooled training</span></div>
+    <h2 class="reveal d1">Pooling protects against the worse source, not much more</h2>
+    <div class="body" style="top:310px">
+        <div class="cols" style="grid-template-columns: 1.25fr 1fr; gap:80px">
+            <div class="reveal d2">
+                <table class="t" style="font-size:21px">
+                    <thead><tr><th>Tested on</th><th></th><th class="n">NB vs avg</th><th class="n">NB vs better</th><th class="n">WS vs avg</th><th class="n">WS vs better</th></tr></thead>
+                    <tbody id="t3"></tbody>
+                </table>
+                <p class="small muted" style="margin-top:18px">LOCO minus reference, from unrounded means. F1: positive = LOCO better. FPR: negative = LOCO better. <span class="accent">Coloured</span> = LOCO better beyond the 0.02 noise floor; <span style="text-decoration:underline">underlined</span> = LOCO worse beyond it.</p>
+            </div>
+            <div class="stack small reveal d3">
+                <p><span class="tag part">H2 partly supported</span></p>
+                <p><b>vs the average:</b> never worse. Better beyond noise in 3 of 6 cases on F1 and 5 of 6 on FPR.</p>
+                <p><b>vs the better single model:</b> F1 higher in 4 of 6, but only by 0.004–0.015. Clearly lower on Ling-Spam (−0.062 NB, −0.073 WS). FPR beats it only on Enron-Spam (0.094 vs 0.135 NB; 0.097 vs 0.122 WS).</p>
+                <div class="callout"><b>More data, more false alarms.</b> Adding Enron-Spam to SpamAssassin raises FPR on Ling-Spam from 0.068 → 0.140 (NB) and 0.054 → 0.150 (WS).</div>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     16 · DISCUSSION
+     ====================================================== -->
+<section class="slide" data-title="Discussion">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.4</span><span>Discussion</span></div>
+    <h2 class="reveal d1">Why the models fail: <span class="serif-em" style="font-size:1em">one plausible cause is narrow legitimate email</span></h2>
+    <div class="body" style="top:350px">
+        <div class="cols cols-3">
+            <div class="col-rule reveal d2 small stack">
+                <h3>Narrow ham <span class="muted">· plausible, untested</span></h3>
+                <p>Each corpus's legitimate email comes from one community: an energy company, a linguistics list, mixed personal and list mail.</p>
+                <p>A word common in one corpus's ham may be rare elsewhere, so the model treats it as spam evidence or ignores it. Consistent with the heatmaps: SpamAssassin, with the broadest ham, transfers best.</p>
+            </div>
+            <div class="col-rule reveal d3 small stack">
+                <h3>Format differences</h3>
+                <p>Enron-Spam and Ling-Spam are pre-lowercased with spaced punctuation; SpamAssassin is not. The same email can tokenize differently by source.</p>
+                <p>Corpora may also differ in HTML markup, list footers and quoted headers. We did not measure how much degradation these cause.</p>
+            </div>
+            <div class="col-rule reveal d4 small stack">
+                <h3>When pooling backfires</h3>
+                <p>Enron-Spam is 83% of the Enron + SpamAssassin pool, so its legitimate email is still mostly corporate.</p>
+                <p>The pool likely adds Enron-Spam's word statistics without adding much variety to the legitimate email. This may explain why FPR on Ling-Spam rose from 0.068 to 0.140 (NB) and 0.054 to 0.150 (WS).</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     17 · COMPARISON WITH PRIOR WORK
+     ====================================================== -->
+<section class="slide" data-title="Prior work">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.4</span><span>Comparison with prior work</span></div>
+    <h2 class="reveal d1">Same pattern as discriminative models, weaker gain from pooling</h2>
+    <div class="body" style="top:320px">
+        <table class="t reveal d2" style="font-size:24px">
+            <thead><tr><th style="width:420px"></th><th>Bhuiyan &amp; Bhuiyan (2026)</th><th>This study</th></tr></thead>
+            <tbody>
+                <tr><td class="muted">Models</td><td>Logistic regression, linear SVC (discriminative)</td><td>Multinomial Naive Bayes (generative), word-score filter</td></tr>
+                <tr><td class="muted">Features</td><td>TF-IDF; phishing labelled positive</td><td>Word counts; body text only</td></tr>
+                <tr><td class="muted">Enron → SpamAssassin</td><td>FPR <span class="mono accent">0.62–0.67</span>, recall &gt; 0.99</td><td>FPR <span class="mono accent">0.80–0.81</span>, recall &gt; 0.99</td></tr>
+                <tr><td class="muted">Pooled vs best single</td><td>LOCO over <b>five</b> corpora improves F1</td><td>LOCO over <b>two</b> corpora: F1 higher in only 4 of 6, each within seed noise (clearly worse on Ling-Spam)</td></tr>
+            </tbody>
+        </table>
+        <p class="small muted reveal d3" style="margin-top:28px; max-width:1500px">Setups differ (corpus releases, labels, features), so values are indicative only. Pooling five sources versus two may explain much of the pooling difference: two narrow sources of legitimate email do not cover a third.</p>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     18 · LIMITATIONS
+     ====================================================== -->
+<section class="slide" data-title="Limitations">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VI.5</span><span>Limitations and reliability</span></div>
+    <h2 class="reveal d1">What these results cannot tell us</h2>
+    <div class="body" style="top:300px">
+        <ol class="lean reveal d2" style="max-width:1560px">
+            <li><b>Three old corpora.</b> Collected in the early 2000s or before, so each LOCO model pools just two sources. No cross-corpus de-duplication, though Enron-Spam took some spam from SpamAssassin.</li>
+            <li><b>Two simple models</b> sharing the same word statistics, at default thresholds only. Ranking quality at other thresholds is not measured.</li>
+            <li><b>Size confounds variety.</b> Pooled models see more data than single models, and Enron-Spam dominates both pools that contain it (83%, 91%).</li>
+            <li><b>Format artifacts left in.</b> Enron-Spam and Ling-Spam are pre-lowercased, and bodies may contain HTML, list footers and quoted headers. A model can learn these as signs of spam or of the source corpus, so results may mix format with topic. We did not measure which tokens drive false alarms.</li>
+            <li><b>No significance test.</b> Five seeds; differences of 0.02 or less are not interpreted.</li>
+        </ol>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     19 · CONCLUSION
+     ====================================================== -->
+<section class="slide" data-title="Conclusion">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VII</span><span>Conclusion</span></div>
+    <h2 class="reveal d1">Evaluate spam filters across corpora too, and report the false-alarm rate</h2>
+    <div class="body" style="top:360px">
+        <div class="cols cols-2">
+            <div class="col-rule reveal d2 stack">
+                <p><span class="mono accent">RQ1</span> &nbsp;<span class="tag yes">H1 supported</span></p>
+                <p class="small">F1 0.95–0.98 within a corpus, 0.48–0.77 on an unseen one, mostly through false alarms (FPR up to 0.81). The drop changes when train and test corpora are swapped. Naive Bayes does not degrade more than the word-score filter (mean drop 0.351 vs 0.369); both fail in the same places.</p>
+            </div>
+            <div class="col-rule reveal d3 stack">
+                <p><span class="mono accent">RQ2</span> &nbsp;<span class="tag part">H2 partly supported</span></p>
+                <p class="small">Pooling two corpora is never worse than the average of its two single-corpus models, but its F1 does not beat the better one beyond seed noise, and it lowered FPR below the better one only when tested on Enron-Spam, for both models.</p>
+            </div>
+        </div>
+        <p class="reveal d4" style="position:absolute; bottom:0; left:0; max-width:1500px; font-family:var(--font-display); font-size:40px; line-height:1.2">
+            A near-perfect benchmark score says little about legitimate email from an unfamiliar community.
+            <span style="display:block; margin-top:14px; font-family:var(--font-body); font-size:21px; color:var(--ink-2)">Scope: three older public corpora with format artifacts left in, and two simple models at default thresholds.</span>
+        </p>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     20 · FUTURE WORK
+     ====================================================== -->
+<section class="slide" data-title="Future work">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VII</span><span>Future work</span></div>
+    <h2 class="reveal d1">Next: find the words behind the false alarms</h2>
+    <div class="body" style="top:300px">
+        <div class="cols cols-2 small" style="gap:96px">
+            <ol class="lean reveal d2">
+                <li><b>Token attribution.</b> Measure each word's contribution to every wrongly flagged legitimate email.</li>
+                <li><b>Artifact ablation.</b> Strip HTML, footers, headers and URLs; compare against removing the same amount of random text.</li>
+                <li><b>Train on all three</b> and check within-corpus performance holds on each.</li>
+                <li><b>Address topic shift</b>: cap ham-word influence, calibrate thresholds per corpus, or adapt to unlabelled target email.</li>
+            </ol>
+            <ol class="lean reveal d3" start="5" style="counter-reset:n 4">
+                <li><b>Ranking quality.</b> ROC and AUC, to see whether a better threshold alone removes most false alarms.</li>
+                <li><b>Control training size</b> in pooled runs to separate variety from volume.</li>
+                <li><b>Formal tests.</b> Paired tests over more seeds instead of a fixed noise floor.</li>
+                <li><b>More, newer corpora</b> and stronger models, including Bhuiyan &amp; Bhuiyan's, under the same protocol.</li>
+            </ol>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+<!-- ======================================================
+     21 · REFERENCES
+     ====================================================== -->
+<section class="slide" data-title="References">
+    <div class="grid-bg"></div>
+    <div class="kicker reveal"><span class="num">VIII</span><span>References and appendix</span></div>
+    <h2 class="reveal d1">References</h2>
+    <div class="body" style="top:250px">
+        <div class="cols" style="grid-template-columns: 1.45fr 1fr; gap:88px">
+            <div class="stack reveal d2" style="font-size:20px; line-height:1.45">
+                <p>Androutsopoulos, I., Koutsias, J., Chandrinos, K. V., Paliouras, G., &amp; Spyropoulos, C. D. (2000). An evaluation of Naive Bayesian anti-spam filtering. <i>Workshop on Machine Learning in the New Information Age, ECML 2000</i>, 9–17. <span class="mono muted">arxiv.org/abs/cs/0006013</span></p>
+                <p>Apache SpamAssassin Project. SpamAssassin public corpus. <span class="mono muted">spamassassin.apache.org/old/publiccorpus</span></p>
+                <p>Bhuiyan, I., &amp; Bhuiyan, T. (2026). The fragility of phishing detection models: Evidence from cross-corpus transfer, prevalence shift, artifact learning, and evasion risk. <i>Big Data and Cognitive Computing</i>, 10(7), 211. <span class="mono muted">doi.org/10.3390/bdcc10070211</span></p>
+                <p>Graham, P. (2002). A plan for spam. <span class="mono muted">paulgraham.com/spam.html</span></p>
+                <p>Metsis, V., Androutsopoulos, I., &amp; Paliouras, G. (2006). Spam filtering with Naive Bayes: Which Naive Bayes? <i>Proceedings of the Third Conference on Email and Anti-Spam (CEAS 2006)</i>. <span class="mono muted">www2.aueb.gr/users/ion/docs/ceas2006_paper.pdf</span></p>
+            </div>
+            <div class="col-rule reveal d3 stack" style="font-size:20px; line-height:1.45; align-self:start">
+                <h3>Code</h3>
+                <p class="mono">github.com/quankhucminh/<br>aio2027-spam-classifier</p>
+                <h3 style="margin-top:28px">Datasets</h3>
+                <p>Enron-Spam CSV (six subsets combined) · Hugging Face <span class="mono">talby/spamassassin</span>, config <span class="mono">text</span> · Ling-Spam bare version (Kaggle).</p>
+                <h3 style="margin-top:28px">Configuration</h3>
+                <p>Seeds 1–5 · stratified 80/20 · lowercase, tokens <span class="mono">[a-z0-9]+(?:'[a-z]+)*</span>, digit-only → <span class="mono">&lt;num&gt;</span>, other tokens &lt; 2 chars dropped · plain Python, CPU only, no ML library.</p>
+            </div>
+        </div>
+    </div>
+    <div class="runner">Cross-corpus spam filtering</div><div class="folio"></div>
+</section>
+
+</main>
+</div>
+<div class="progress" id="progress"></div>
+
+<script>
+/* ===========================================
+   DATA: means and stds over 5 seeds, from
+   docs/experiment_results/summary/*.csv
+   M[model][trainedOn][testedOn] = [f1, f1sd, fpr, fprsd]
+   =========================================== */
+const M = {
+    nb: {
+        enron:        { enron: [.983,.002,.012,.002], sa: [.503,.001,.802,.003], ling: [.543,.008,.305,.011] },
+        sa:           { enron: [.705,.005,.135,.016], sa: [.959,.003,.009,.003], ling: [.765,.019,.068,.014] },
+        ling:         { enron: [.717,.006,.528,.021], sa: [.481,.013,.747,.019], ling: [.968,.017,.009,.006] }
+    },
+    ws: {
+        enron:        { enron: [.984,.002,.017,.002], sa: [.501,.002,.813,.006], ling: [.476,.008,.410,.013] },
+        sa:           { enron: [.658,.006,.122,.016], sa: [.962,.010,.004,.002], ling: [.769,.015,.054,.011] },
+        ling:         { enron: [.669,.004,.517,.019], sa: [.509,.004,.684,.027], ling: [.952,.016,.016,.004] }
+    }
+};
+/* LOCO (pooled) results on the corpus left out: [f1, fpr] */
+const LOCO = {
+    nb: { ling: [.703,.140], sa: [.518,.753], enron: [.721,.094] },
+    ws: { ling: [.696,.150], sa: [.523,.743], enron: [.677,.097] }
+};
+const NAME = { enron: 'Enron-Spam', sa: 'SpamAssassin', ling: 'Ling-Spam' };
+const SHORT = { enron: 'Enron', sa: 'SA', ling: 'Ling' };
+const KEYS = ['enron', 'sa', 'ling'];
+const fmt = v => v.toFixed(3);
+const svgNS = 'http://www.w3.org/2000/svg';
+
+/* ===========================================
+   CHART 1: 3×3 heatmaps (FPR or F1)
+   =========================================== */
+function buildHeatmap(el) {
+    const model = el.dataset.hm, metric = el.dataset.metric;
+    const css = getComputedStyle(document.documentElement);
+    const hue = metric === 'fpr' ? css.getPropertyValue('--accent') : css.getPropertyValue('--cool');
+    el.insertAdjacentHTML('beforeend', '<div></div>' + KEYS.map(k => `<div class="hdr">${NAME[k]}</div>`).join(''));
+    let i = 0;
+    KEYS.forEach(tr => {
+        el.insertAdjacentHTML('beforeend', `<div class="rl">${NAME[tr]}</div>`);
+        KEYS.forEach(te => {
+            const [f1, f1sd, fpr, fprsd] = M[model][tr][te];
+            const v = metric === 'fpr' ? fpr : f1, sd = metric === 'fpr' ? fprsd : f1sd;
+            // intensity: FPR maps 0→1 directly; F1 maps 0.4→1 onto the ramp
+            const p = metric === 'fpr' ? Math.min(v * 100, 95) : Math.max(0, Math.min(90, (v - 0.4) / 0.6 * 90));
+            const dark = p > 48;
+            const c = document.createElement('div');
+            c.className = 'c' + (tr === te ? ' diag' : '') + (dark ? ' dark' : '');
+            c.style.background = `color-mix(in oklab, ${hue} ${p}%, #fbfaf7)`;
+            c.style.transitionDelay = (0.25 + i++ * 0.05) + 's';
+            c.innerHTML = `<span class="v">${fmt(v)}</span><span class="s">± ${fmt(sd)}</span>`;
+            el.appendChild(c);
+        });
+    });
+}
+document.querySelectorAll('.hm').forEach(buildHeatmap);
+
+/* ===========================================
+   CHART 2: paired F1-drop bars (6 directions)
+   =========================================== */
+(function buildDrops() {
+    const dirs = [
+        ['enron','sa', 'tie'], ['enron','ling','WS'], ['sa','enron','WS'],
+        ['sa','ling','tie'], ['ling','enron','WS'], ['ling','sa','NB']
+    ];
+    // Drops from the report (Table 2), paired by seed
+    const drops = {
+        'enron>sa': [.480,.482], 'enron>ling': [.441,.508], 'sa>enron': [.254,.304],
+        'sa>ling': [.194,.193], 'ling>enron': [.251,.282], 'ling>sa': [.487,.443]
+    };
+    const W = 1120, labelW = 330, barMax = 640, scale = barMax / 0.6, rowH = 92;
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', W); svg.setAttribute('height', dirs.length * rowH + 40);
+    let html = '';
+    // gridlines at .1 steps
+    for (let g = 0; g <= 0.6001; g += 0.1) {
+        const x = labelW + g * scale;
+        html += `<line x1="${x}" y1="0" x2="${x}" y2="${dirs.length * rowH}" stroke="#d9d7cf" stroke-width="1"/>`;
+        html += `<text x="${x}" y="${dirs.length * rowH + 30}" font-size="15" fill="#6f6d65" text-anchor="middle">${g.toFixed(1)}</text>`;
+    }
+    dirs.forEach(([a, b, larger], r) => {
+        const [nb, ws] = drops[a + '>' + b], y = r * rowH + 14;
+        html += `<text x="0" y="${y + 30}" font-size="19" fill="#161616">${SHORT[a]} → ${SHORT[b]}</text>`;
+        html += `<text x="0" y="${y + 54}" font-size="15" fill="${larger === 'tie' ? '#6f6d65' : '#d2452a'}">${larger === 'tie' ? 'tie' : 'larger: ' + larger}</text>`;
+        html += `<rect class="grow" x="${labelW}" y="${y + 6}" width="${nb * scale}" height="26" fill="#161616" style="transition-delay:${.2 + r * .06}s"/>`;
+        html += `<rect class="grow" x="${labelW}" y="${y + 36}" width="${ws * scale}" height="26" fill="#6f6d65" style="transition-delay:${.24 + r * .06}s"/>`;
+        html += `<text x="${labelW + nb * scale + 12}" y="${y + 26}" font-size="17" fill="#161616">${fmt(nb)}</text>`;
+        html += `<text x="${labelW + ws * scale + 12}" y="${y + 56}" font-size="17" fill="#5b5a55">${fmt(ws)}</text>`;
+    });
+    svg.innerHTML = html;
+    document.getElementById('dropChart').appendChild(svg);
+})();
+
+/* ===========================================
+   CHART 3: pooled training (slide 14)
+   For each held-out corpus: the two single-corpus
+   Naive Bayes models and the pooled (LOCO) model.
+   =========================================== */
+(function buildPool() {
+    const rows = [
+        ['ling',  'Pooling falls short here: the pool does worse than SpamAssassin alone on both F1 and FPR.'],
+        ['sa',    'No help over the best single corpus: every Naive Bayes model, pooled or not, flags about 75–80% of legitimate email.'],
+        ['enron', 'The one clear win: lowest false-alarm rate, with F1 tied with the best single corpus.']
+    ];
+    const BAR = 360; // px for a value of 1.0
+    const bars = (te, mi) => {
+        const srcs = KEYS.filter(k => k !== te);
+        const items = srcs.map(s => [SHORT[s] + ' only', M.nb[s][te][mi], false])
+            .concat([[srcs.map(s => SHORT[s]).join(' + '), LOCO.nb[te][mi === 0 ? 0 : 1], true]]);
+        return '<div class="bars">' + items.map(([lab, v, pool], j) =>
+            `<div class="bar"><span class="lab${pool ? ' pool' : ''}">${lab}</span><div class="track">` +
+            `<div class="fill grow${pool ? ' pool' : ''}" style="width:${v * BAR}px; transition-delay:${.25 + j * .08}s"></div>` +
+            `<span class="val${pool ? ' pool' : ''}" style="left:${v * BAR}px">${fmt(v)}</span></div></div>`).join('') + '</div>';
+    };
+    document.getElementById('poolChart').innerHTML = rows.map(([te, verdict]) =>
+        `<div class="pool-row"><div><div class="who">Tested on</div><div class="name">${NAME[te]}</div><div class="verdict">${verdict}</div></div>` +
+        bars(te, 0) + bars(te, 2) + '</div>').join('');
+})();
+
+/* ===========================================
+   TABLE 3: LOCO minus references (from report)
+   =========================================== */
+(function buildT3() {
+    // [corpus, metric, nbAvg, nbBetter, nbRef, wsAvg, wsBetter, wsRef]
+    const rows = [
+        ['Ling-Spam', 'F1',  +.050, -.062, 'SA',    +.074, -.073, 'SA'],
+        ['',          'FPR', -.046, +.072, 'SA',    -.082, +.096, 'SA'],
+        ['SpamAssassin', 'F1',  +.026, +.015, 'Enron', +.018, +.015, 'Ling'],
+        ['',          'FPR', -.021, +.006, 'Ling',  -.006, +.058, 'Ling'],
+        ['Enron-Spam', 'F1',  +.010, +.004, 'Ling', +.014, +.008, 'Ling'],
+        ['',          'FPR', -.238, -.041, 'SA',    -.223, -.025, 'SA']
+    ];
+    const cell = (v, metric, ref) => {
+        const good = metric === 'F1' ? v > 0.02 : v < -0.02;
+        const bad = metric === 'F1' ? v < -0.02 : v > 0.02;
+        const s = (v > 0 ? '+' : '−') + Math.abs(v).toFixed(3);
+        const style = good ? 'color:var(--accent);font-weight:500' : bad ? 'text-decoration:underline' : 'color:var(--ink-3)';
+        return `<td class="n" style="${style}">${s}${ref ? ` <span class="sd">${ref}</span>` : ''}</td>`;
+    };
+    document.getElementById('t3').innerHTML = rows.map(r =>
+        `<tr><td>${r[0]}</td><td class="mono small muted">${r[1]}</td>${cell(r[2], r[1])}${cell(r[3], r[1], r[4])}${cell(r[5], r[1])}${cell(r[6], r[1], r[7])}</tr>`
+    ).join('');
+})();
+
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   Keyboard, wheel, touch; fixed-stage scaling
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = [...document.querySelectorAll('.slide')];
+        this.stage = document.getElementById('deckStage');
+        this.progress = document.getElementById('progress');
+        this.current = 0;
+        this.slides.forEach((s, i) => {
+            const f = s.querySelector('.folio');
+            if (f) f.textContent = String(i + 1).padStart(2, '0') + ' / ' + String(this.slides.length).padStart(2, '0');
+        });
+        this.scale();
+        window.addEventListener('resize', () => this.scale());
+        this.keys(); this.wheel(); this.touch();
+        const start = parseInt(location.hash.slice(1), 10);
+        this.show(Number.isFinite(start) ? start - 1 : 0);
+    }
+    scale() {
+        const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+        this.stage.style.transform = `translate(${(innerWidth - 1920 * f) / 2}px, ${(innerHeight - 1080 * f) / 2}px) scale(${f})`;
+    }
+    show(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, k) => { s.classList.toggle('active', k === this.current); s.classList.toggle('visible', k === this.current); });
+        this.progress.style.width = ((this.current + 1) / this.slides.length * 100) + '%';
+        history.replaceState(null, '', '#' + (this.current + 1));
+    }
+    next() { this.show(this.current + 1); }
+    prev() { this.show(this.current - 1); }
+    keys() {
+        document.addEventListener('keydown', e => {
+            if (e.target.isContentEditable) return;
+            if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); this.next(); }
+            if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.prev(); }
+            if (e.key === 'Home') this.show(0);
+            if (e.key === 'End') this.show(this.slides.length - 1);
+        });
+    }
+    wheel() {
+        let lock = false;
+        window.addEventListener('wheel', e => {
+            if (lock || Math.abs(e.deltaY) < 20) return;
+            lock = true; e.deltaY > 0 ? this.next() : this.prev();
+            setTimeout(() => lock = false, 700);
+        }, { passive: true });
+    }
+    touch() {
+        let x0 = null;
+        window.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+        window.addEventListener('touchend', e => {
+            if (x0 === null) return;
+            const dx = e.changedTouches[0].clientX - x0;
+            if (Math.abs(dx) > 40) dx < 0 ? this.next() : this.prev();
+            x0 = null;
+        });
+    }
+}
+const deck = new SlidePresentation();
+
+/* ===========================================
+   INLINE EDITOR
+   E or top-left hover to toggle; edits autosave
+   to localStorage; Ctrl+S downloads the HTML.
+   =========================================== */
+const editor = {
+    isActive: false,
+    key: 'deck-edits:' + location.pathname,
+    targets() { return document.querySelectorAll('.slide h1, .slide h2, .slide h3, .slide p, .slide li, .slide td, .slide th, .slide .big, .slide .big-label, .slide .kicker span'); },
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        document.body.classList.toggle('editing', this.isActive);
+        document.getElementById('editToggle').classList.toggle('active', this.isActive);
+        document.getElementById('editToggle').textContent = this.isActive ? 'Done' : 'Edit';
+        this.targets().forEach(el => el.contentEditable = this.isActive ? 'true' : 'false');
+        if (!this.isActive) this.save();
+    },
+    save() { localStorage.setItem(this.key, document.getElementById('deckStage').innerHTML); },
+    restore() { const html = localStorage.getItem(this.key); if (html) document.getElementById('deckStage').innerHTML = html; },
+    download() {
+        const was = this.isActive; if (was) this.toggleEditMode();
+        const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = location.pathname.split('/').pop() || 'slides.html'; a.click();
+    }
+};
+document.getElementById('editToggle').addEventListener('click', () => editor.toggleEditMode());
+const hotzone = document.querySelector('.edit-hotzone'), editToggle = document.getElementById('editToggle');
+let hideTimeout = null;
+hotzone.addEventListener('mouseenter', () => { clearTimeout(hideTimeout); editToggle.classList.add('show'); });
+hotzone.addEventListener('mouseleave', () => { hideTimeout = setTimeout(() => { if (!editor.isActive) editToggle.classList.remove('show'); }, 400); });
+editToggle.addEventListener('mouseenter', () => clearTimeout(hideTimeout));
+editToggle.addEventListener('mouseleave', () => { hideTimeout = setTimeout(() => { if (!editor.isActive) editToggle.classList.remove('show'); }, 400); });
+hotzone.addEventListener('click', () => editor.toggleEditMode());
+document.addEventListener('keydown', e => {
+    if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable) editor.toggleEditMode();
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); editor.save(); editor.download(); }
+});
+document.addEventListener('input', () => { if (editor.isActive) editor.save(); });
+</script>
+</body>
+</html>
