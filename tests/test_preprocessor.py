@@ -66,7 +66,3 @@ class PreprocessorTest(unittest.TestCase):
             self.assertEqual(word, word.lower())
 
         self.assertTrue({"the", "and", "of"}.issubset(set(STOPWORDS)))
-
-
-
-    
